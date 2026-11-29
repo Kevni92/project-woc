@@ -39,6 +39,8 @@
 | D035 | IMPLEMENTIERT | P1-007, 27.11.2026. Separates lokales Svelte-5-/MapLibre-/Terra-Draw-Studio mit FastAPI-Loopback-Backend und dem unveränderten P1-006-Importer als abbrechbarem Prozess. Versionierte Draft-Projekte, Jobdaten und validierte Exporte sind getrennt; der bestehende Paketloader und Three.js-Renderer dienen der Vorschau. Keine neue Paketversion, kein öffentlicher Dienst und keine Gameplay-Editoren. [Abnahme](../tasks/P1-007-world-studio.md) |
 | D036 | IMPLEMENTIERT | P1-008, 29.11.2026. D032 umgesetzt: monotone Echtzeit mit 100-ms-Festschritt und Restakkumulator, globaler hostbestätigter Faktor 0/1/2/5/10/60, 4-km/h-Reisen aus verstrichener Simulationszeit und Markeranimation auf der Hostroute. Protokoll v4 trägt Uhr, Zeitfaktor und Reisezeit; Native und WASM teilen denselben C++-Kern. Keine NPC-Routinen oder Gameplay-Erweiterung. Tatsächliche Build- und Testergebnisse sowie Grenzen stehen im [P1-008-Abnahmebericht](../tasks/P1-008-realtime-clock-motion.md). |
 
+| D037 | ENTWURF | 29.11.2026: P1-002 ist spezifiziert: zwei versionierte Character-/Initial-State-Module im bestehenden World Package, Gameplay-Hash in Welcome v5, expliziter Legacy-Modus für bisherige modulfreie Karten, feste tägliche Arbeits-/Schlaffenster, Neuplanung nach Ankunft/Freigabe, kleiner Resident-Inspector. Arbeitsweg beginnt im MVP am Schichtbeginn; keine Lohnzahlung, keine Nachtschicht, kein Reiseabbruch. Details und Abnahme in [P1-002](../tasks/P1-002-character-routines.md). Kein finales Balancing. |
+
 ## Offene Produktfragen
 1. Setting: fiktive US-Küstenstadt, europäische Stadt oder frei erfundene Geografie?
 2. Kartenaufbau: von Hand erstellt, prozedural oder importierte Geodaten? Für P0 handgebauter Entwurf.
