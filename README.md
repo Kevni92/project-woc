@@ -2,7 +2,7 @@
 
 Kartenbasiertes Browser-Crime-RPG mit eigenständig simulierter Welt. Inspiration: GTA-Kartenansicht und klassische Browser-RPGs wie World of Drugs. Eigenständige IP.
 
-**Stand.** Breakwater und Cove sind als laufzeitladbare Kartenpakete verfügbar. Der lokale OSM-Importer erzeugt City-v3-Pakete aus einem PBF, Landpolygonen und einer frei geformten Auswahl. World Studio stellt dafür eine eigenständige lokale Kartenoberfläche bereit. Karte und Debugger verwenden denselben autoritativen C++-Kern über den WebAssembly-Worker oder den nativen Loopback-WebSocket-Host. [Import und Messungen](tasks/P1-006-osm-world-importer.md) · [World Studio](tools/world-studio/README.md)
+**Stand.** Breakwater und Cove sind als laufzeitladbare Kartenpakete verfügbar. P1-008 implementiert eine monotone Echtzeituhr mit 100-ms-Simulationstakt, gemeinsamem Debug-Zeitfaktor und Routenanimation entlang der Hostgeometrie. Der lokale OSM-Importer erzeugt City-v3-Pakete aus einem PBF, Landpolygonen und einer frei geformten Auswahl. World Studio stellt dafür eine eigenständige lokale Kartenoberfläche bereit. Karte und Debugger verwenden denselben autoritativen C++-Kern über den WebAssembly-Worker oder den nativen Loopback-WebSocket-Host. [P1-008-Abnahme](tasks/P1-008-realtime-clock-motion.md) · [Import und Messungen](tasks/P1-006-osm-world-importer.md) · [World Studio](tools/world-studio/README.md)
 
 ## Lokal bauen und starten
 
@@ -81,9 +81,9 @@ Die Karte verbindet beim ersten Öffnen automatisch. Linkes Ziehen und die Pfeil
 
 Wähle Orte oder Charaktere über ihre Marker oder die einklappbaren Listen im Kartenmenü. Der Auswahlbereich folgt dem Marker auf großen Fenstern und erscheint am unteren Rand auf schmalen Fenstern. Ein Gebäudeklick zeigt Viertel und Höhe. Escape schließt die Auswahl oder die geöffnete Liste. Ohne WebGL 2 bleiben Listen und Reiseaktionen erreichbar.
 
-Wähle Ada oder Ben und klicke auf **Übernehmen**. Wähle anschließend einen Ort. Die Karte zeigt die Gehroute, Entfernung und Dauer in Spielminuten. **Zu Fuß gehen** startet die Reise. Ziel und verbleibende Zeit stehen in den Kartendetails. Im aktuellen Prototyp entspricht eine Spielminute ungefähr einer realen Sekunde; Umstellung auf Echtzeit 1× und flüssige Bewegung ist in [P1-008](tasks/P1-008-realtime-clock-motion.md) geplant. Eine begonnene Reise läuft im Host auch bei Freigabe, Charakterwechsel oder Disconnect weiter.
+Wähle Ada oder Ben und klicke auf **Übernehmen**. Wähle anschließend einen Ort. Die Karte zeigt die Hostroute, Entfernung sowie simulierte und erwartete reale Dauer. **Zu Fuß gehen** startet die Reise. Die autoritative Gehgeschwindigkeit beträgt vorerst 4 km/h; bei 1× dauert eine 400-m-Reise sechs Simulations- und reale Minuten. Eine begonnene Reise läuft im Host auch bei Freigabe, Charakterwechsel oder Disconnect weiter. Marker bewegen sich zwischen Hostupdates entlang der bestätigten Routenpunkte.
 
-**Debugger** öffnet `?view=debug` mit derselben Transportkonfiguration. Client A teilt seine Session mit der Stadtkarte. Bei direktem Debugger-Aufruf startet jede Session über **Verbinden**. Die Schaltfläche **Zu Fuß zu …** startet eine echte Reise. **Zur Stadtkarte** zeigt die laufende Route oder die Ankunft. **Snapshot anfordern** lädt die Projektion neu.
+**Debugger** öffnet `?view=debug` mit derselben Transportkonfiguration. Client A teilt seine Session mit der Stadtkarte. Bei direktem Debugger-Aufruf startet jede Session über **Verbinden**. Die Zeitsteuerung bietet Pause, 1×, 2×, 5×, 10× und 60×. Der Host bestätigt jeden Wechsel; das Menü zeigt nur den bestätigten Faktor. Die Auswahl gilt für alle Reisen und die gemeinsame Spielzeit. Die Schaltfläche **Zu Fuß zu …** startet eine echte Reise. **Zur Stadtkarte** zeigt die laufende Route oder die Ankunft. **Snapshot anfordern** lädt die Projektion neu.
 
 ## Vertragstests und Browser-Smoke
 
@@ -97,7 +97,7 @@ npm --prefix client exec -- playwright install chromium
 npm --prefix client run test:e2e
 ```
 
-Die native CLI liest je Zeile einen Testframe mit `op` (`open`, `send`, `close` oder `tick`), bei Bedarf `connection` und für `send` das Protokollobjekt `message`. Sie gibt pro Zeile ein JSON-Array der zugestellten Nachrichten aus. Die Paritätsprüfung vergleicht pro Paket dieselben Befehle und Ticks über CLI, Worker und WebSocket. Mit `--manual-clock-stdin` liest der native Server pro Tick eine Zeile `tick` von stdin. [P1-005](tasks/P1-005-world-package-loader.md)
+Die native CLI liest je Zeile einen Testframe mit `op` (`open`, `send`, `close`, `tick` oder `elapse`), bei `elapse` mit `microseconds`, optional `connection` und bei `send` mit dem Protokollobjekt `message`. Sie gibt pro Zeile ein JSON-Array der zugestellten Nachrichten aus. Die Paritätsprüfung vergleicht pro Paket dieselben Befehle und Zeitabschnitte über CLI, Worker und WebSocket. `tick` entspricht 100 ms realer Hostzeit unter dem bestätigten Faktor. Mit `--manual-clock-stdin` liest der native Server `tick` oder `elapse <microseconds>` von stdin; ohne Eingabe bleibt diese Testuhr stehen. [Protokoll v4](docs/architecture/protocol.md) · [P1-005](tasks/P1-005-world-package-loader.md)
 
 `npm --prefix client run test:e2e -- map-visual.spec.ts` erzeugt eigene Kartenaufnahmen mit der Host-Spielzeit 08:00 und 21:00 unter `client/test-results/`. Der Test deckt die Übersicht, die Nahsicht, einen 90°-Küstenblick, einen mobilen Kontext und die Zwei-Finger-Zoomgeste ab.
 
@@ -130,6 +130,6 @@ Die native CLI liest je Zeile einen Testframe mit `op` (`open`, `send`, `close` 
 | [P1-005](tasks/P1-005-world-package-loader.md) | Paketloader für native Anwendung, WASM und Browser |
 | [P1-006](tasks/P1-006-osm-world-importer.md) | OSM-Importer |
 | [P1-007](tasks/P1-007-world-studio.md) | Visueller Karteneditor |
-| [P1-008](tasks/P1-008-realtime-clock-motion.md) | Geplant: Echtzeit, Debug-Zeitfaktor, flüssige Bewegung |
+| [P1-008](tasks/P1-008-realtime-clock-motion.md) | Echtzeituhr, Debug-Zeitfaktor, flüssige Bewegung |
 
 Starte eine KI-Sitzung mit dem Repository-Link und der Anweisung, AGENTS.md zu lesen.

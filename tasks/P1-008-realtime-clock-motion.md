@@ -1,23 +1,42 @@
 # P1-008 — Echtzeituhr, Debug-Zeitfaktor und flüssige Bewegung
-Status: geplant (27.11.2026), nächster Schnitt nach P1-007. Keine Umsetzung in diesem Dokumentationscommit.
-Abhängigkeiten: P1-001, P1-005, bestehende Host-/Transportarchitektur; P1-007 zuerst abschließen. Vor Implementierung aktuelle Runtime-, Uhr-, Movement-, Protokoll- und Renderer-Verträge prüfen.
 
-## Ziel/Vorgaben
-- Standard 1×: eine reale Sekunde entspricht einer simulierten Sekunde, Spieltag 24 reale Stunden. Keine Bindung an lokale zivile Uhrzeit; bestehende Startuhrzeit und Tag/Nacht erhalten.
-- Debug-Menü ändert die autoritative Simulationsgeschwindigkeit während des Betriebs. Vorschlag Presets Pause, 1×, 2×, 5×, 10×, 60×, optional begrenzter manueller Faktor; konkrete Grenzen vor Umsetzung definieren. Pause/Fortsetzen als Debug-Funktion. Änderung für die gemeinsame Simulation sichtbar, nicht pro Charakter; im nativen Host nur zulässige Debug-Steuerung, keine öffentliche Multiplayer-Berechtigung.
-- Fußreisen mit 4 km/h bei 1× (vorläufiges bestehendes Balancing) und kontinuierliche Markeranimation entlang der tatsächlichen Route statt sichtbarer Sekundensprünge. Render-FPS beeinflusst keine Regeln.
+Status: IMPLEMENTIERT und geprüft (29.11.2026). Umsetzung von D032. Umfang auf Zeitbasis, bestehende Fußreisen, Protokoll und Kartenmarker beschränkt.
+Abhängigkeiten: P1-001, P1-005 und bestehende Host-/Transportarchitektur.
 
-## Umsetzungsschnitt (Entwurf)
-1. Host-Uhr auf subminütliche, ganzzahlige Simulationszeit bzw. feste deterministische Ticks mit Restakkumulation umstellen. Monotone Host-Zeit; feste Schrittweite/Update-Kadenz nach Messung wählen, nicht Sekunden mit Minuten verwechseln. Zeitfaktor in beiden Hosts konsistent, manuelle Testuhr und deterministische Replay-Tests erhalten; fällige Ereignisse nicht überspringen/duplizieren, Catch-up begrenzen ohne stillen Zeitverlust im normalen Betrieb.
-2. Movement-Distanzbudget aus verstrichener Simulationszeit, Rest über Schritte/Segmente erhalten. ETA, Routenfortschritt, Ankunft und Tag/Nacht auf neue Einheit anpassen. Explizite Einheiten, Protokollversion/Fixtures nur soweit erforderlich kompatibel aktualisieren; keine stillen Bedeutungsänderungen. Real-ETA als Zusatz bei aktuellem Faktor, bei Pause keine laufende reale Ankunftsschätzung.
-3. Debug-Command und Projektion für aktuellen Faktor/Pause; Host validiert Werte/Debug-Berechtigung. UI meldet bestätigten Faktor, nicht optimistische fachliche Änderung.
-4. Client rendert pro Frame anhand bestätigter Zeit-/Routendaten glatt entlang der Polylinie. Interpolation oder begrenzte visuelle Extrapolation, keine zweite fachliche Simulation; keine Geradenabkürzung an Kurven. Bei Pause, Faktorwechsel, Ankunft, neuer Route, Snapshot-Resync oder Verbindungsverlust Darstellung korrekt einfrieren/korrigieren, nicht frei weiterlaufen. Interaktionen bleiben hostseitig validiert.
+## Ziel und Ergebnis
 
-## Akzeptanz und Tests
-- Kontrollierte Uhr: 60 reale Sekunden bei 1× ergeben 60 Simulationssekunden; bei 10× 600, bei Pause 0. Wechsel 1×→10×→Pause→1× ohne Sprung/Restverlust oder Rückwärtszeit. Tageswechsel korrekt; feste Schritte/Replays reproduzierbar; keine Abhängigkeit von FPS oder Clientzahl.
-- Reise über 400 m bei 4 km/h dauert 360 Simulationssekunden (bei 1× rund 6 reale Minuten); bei konstant 60× rund 6 reale Sekunden, vorbehaltlich eines autoritativen Ticks. Gleiche Distanz/Ankunft bei gleicher Simulationszeit, unabhängig vom Faktor; exakt ein EntityArrived, keine Rückteleportation bei Lease-Freigabe oder Charakterwechsel. Kurven, Routenende und Resync prüfen.
-- Debugger ändert Faktor in Worker/WASM und native WebSocket; ungültige Werte ablehnen; Pause und Neustart/Default testen. Bestehende manuelle CLI/WS-Vertragsfixtures anpassen; gemeinsame native/WASM-Parität.
-- Browser-E2E: mehrere Renderframes zwischen Hostupdates zeigen kontinuierlichen Fortschritt auf einer gekrümmten Route (Toleranzen statt exakter FPS), Pause friert Darstellung ein, Faktorwechsel wirkt konsistent, Ankunft kein Überschwingen. Snapshot-Verlust/Resync, Disconnect, Lease und Ambient-Bewegung regressionsprüfen. Native/WASM-Build, CTest, Typecheck/Vitest, relevante Playwright-Suites tatsächlich ausführen und dokumentieren.
+- Standard 1×: eine reale Sekunde entspricht einer simulierten Sekunde; ein Spieltag entspricht 24 realen Stunden. Die Startuhrzeit 08:00 und der bestehende Tag-/Nachtwechsel bleiben erhalten.
+- Der C++-Host verarbeitet monotone Echtzeit in festen 100-ms-Simulationsschritten. Ein ganzzahliger Mikrosekundenakkumulator trägt Restzeit über Aufrufe und Zeitfaktorwechsel hinweg. Native Laufzeit nutzt `std::chrono::steady_clock`, der WASM-Worker `performance.now()`.
+- Pause, 1×, 2×, 5×, 10× und 60× sind globale Simulationsfaktoren. Der Host prüft Presets und verwaltet den bestätigten Faktor. Es gibt keine optimistische Clientanzeige.
+- 4-km/h-Fußreisen berechnen Fortschritt und Ankunft aus verstrichener Simulationszeit. Route, Startzeit, Fortschritt, Restdauer und kumulierte Punktdistanzen werden im Protokoll übertragen. `EntityArrived` entsteht einmal am ersten ausreichenden festen Schritt.
+- Der Kartenrenderer extrapoliert zwischen Hostmeldungen begrenzt auf der bestätigten Routenpolylinie. Pause friert die Bewegung ein; Faktorwechsel, neue Projektion/Resync und Verbindungsverlust starten von bestätigtem Hostzustand. Die Clientdarstellung enthält keine Routing- oder Ankunftslogik.
+- Protokoll v4 ersetzt die alten Ticktages-/Reiseeinheiten. Die manuelle Testuhr unterstützt reproduzierbare `tick`- und `elapse`-Eingaben.
+
+## Abnahme und tatsächliche Testergebnisse
+
+| Kriterium | Ergebnis |
+|---|---|
+| 60 reale Sekunden bei 1×, 600 simulierte Sekunden bei 10× und keine Fortschreibung bei Pause | Native CTest prüft kontrollierte Mikrosekundenabschnitte; bestanden. |
+| Faktorwechsel ohne Zeitverlust, Rückwärtszeit oder unbestätigte Clientanzeige | Host-Restakkumulator- und Clientprojektionstests; Playwright prüft Pause/1×/10× über WASM und WebSocket; bestanden. |
+| 400 m bei 4 km/h: 360 simulierte Sekunden, sechs reale Minuten bei 1× und sechs reale Sekunden bei 60× | Native CTest prüft Dauer, Tickgrenze, Position und genau ein Ankunftsereignis; bestanden. |
+| Routenpolylinie ohne Kurvenabkürzung oder Überschwingen | Vitest prüft Position auf einzelnen Routenschenkeln und Begrenzung am Ziel; Playwright prüft Reise/Ankunft über beide Transportwege; bestanden. |
+| Native CLI, WebSocket und WASM haben gleiche v4-Simulationsergebnisse | Dual-Runtime- und OSM-Transkriptfixtures; bestanden. |
+| Builds und automatisierte Prüfungen | Native Build erfolgreich; CTest 1/1 bestanden. WASM-Build erfolgreich. Typecheck: 0 Fehler/0 Warnungen. Vitest: 4 Dateien, 35 Tests bestanden. Client-Build erfolgreich; Vite meldet den vorhandenen Hinweis zu einem Chunk über 500 kB. |
+| Playwright einschließlich World Packages und verfügbaren OSM-Welten | 28 bestanden, 3 übersprungen. Übersprungen wurden die beiden Bremen-Nord-5-km-Transportfälle und die 5-km-Messung, da das lokale Paket nicht vorhanden war. Bremen 1 km und synthetische Natural-/Island-Pakete bestanden. |
+
+Die abschließende Playwright-Messung für Bremen 1 km protokollierte 781.276 mm / 703.149 ms Routenlänge und -dauer; mediane Routenberechnung 2,5 ms (WASM) und 2,2 ms (WebSocket), p95 3,6 ms bzw. 2,6 ms. SwiftShader erzielte etwa 7,7 FPS in der Übersicht und 6,5 FPS in der Nahsicht. Die Messung ist ein Testlauf unter Software-Rendering und keine allgemeine Leistungszusage.
+
+## Bekannte Grenzen
+
+- Autoritative Zeit- und Ankunftsauflösung beträgt 100 ms; eine Ankunft erfolgt am ersten ausreichenden Simulationsschritt. Das entspricht höchstens einem Schritt über der berechneten Dauer.
+- Browserhintergrunddrosselung kann Hostmeldungen und Darstellung verzögern. Beim nächsten Zeitadapterlauf verarbeitet der Host die seit dem letzten Messpunkt verstrichene monotone Zeit ohne Abschneiden. Wird der lokale Browser/Worker beendet, gibt es keinen persistierten Offline-Fortschritt.
+- Native und Browserhosts sind lokale Laufzeitadapter. Accountbasierte Rollen, öffentliche Multiplayer-Berechtigungen, Offline-Fortschritt und Wiederanlauf nach Hostende sind nicht enthalten.
+- Die 5-km-Bremen-Welt fehlte in der Testumgebung. Ihre OSM-Transport- und Renderfälle konnten daher nicht ausgeführt werden.
 
 ## Nicht im Umfang
-NPC-Routinen, neue Inhalte, Gameplay-Editoren, Fahrzeuge, komplette Event-Engine, Offline-Fortschritt, Zeitüberspringen für einzelne Spieler, öffentlicher Multiplayer und 3D-Laufzyklen von Figuren. P1-007 nicht verändern; Kartenmarker sind das Ziel. Historische P1-001-Dokumentation als implementierten Altstand erhalten; bei tatsächlicher Umsetzung README, Simulation, Protokoll, Roadmap, Entscheidungen und diesen Task aktualisieren.
+
+NPC-Tagesabläufe, Fahrzeuge, neue Gameplay-Mechaniken, World-Studio-Erweiterungen, Kartenoptimierungen, Reiseabbruch/Umleitung, Offline-Fortschritt und öffentlicher Multiplayer.
+
+## Geänderte Dokumentation
+
+README, [Simulation](../docs/design/simulation.md), [Protokoll v4](../docs/architecture/protocol.md), [Roadmap](../docs/roadmap.md) und [Entscheidungslog](../docs/decisions.md) wurden mit Implementierungsstand, Laufzeitvertrag und Testergebnissen abgeglichen.

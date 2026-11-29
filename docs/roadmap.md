@@ -1,5 +1,5 @@
 # Roadmap
-Status 27.11.2026: P0-001, P0-002, P1-001, P1-004, P1-005, P1-006 und P1-007 sind implementiert und laut Aufgabenprotokollen getestet. Die folgenden Aufgaben sind geplant, keine Implementierungsergebnisse.
+Status 29.11.2026: P0-001, P0-002, P1-001, P1-004, P1-005, P1-006, P1-007 und P1-008 sind implementiert und laut Aufgabenprotokollen getestet. Weitere Aufgaben sind geplant.
 
 | ID | Ziel | Abnahmekriterium | Status |
 |---|---|---|---|
@@ -10,7 +10,7 @@ Status 27.11.2026: P0-001, P0-002, P1-001, P1-004, P1-005, P1-006 und P1-007 sin
 | [P1-005](../tasks/P1-005-world-package-loader.md) | Kartenpakete | Breakwater und Cove ohne Neubuild nativ/WASM/Browser | erledigt |
 | [P1-006](../tasks/P1-006-osm-world-importer.md) | Geodatenimport | Offline-OSM, City-v3, Natural/Island; 1×1 und 5×5 km gemessen, dichter Ausschnitt am Byte-Limit | erledigt |
 | [P1-007](../tasks/P1-007-world-studio.md) | World Studio Karteneditor | Auswahl, Import, Vorschau, validierter Export und Spielstart | erledigt |
-| [P1-008](../tasks/P1-008-realtime-clock-motion.md) | Echtzeit und flüssige Bewegung | 1×-Uhr, Debug-Faktor, kontinuierliche Marker entlang Hostroute, native/WASM-Parität | als Nächstes geplant |
+| [P1-008](../tasks/P1-008-realtime-clock-motion.md) | Echtzeit und flüssige Bewegung | 1×-Uhr, Debug-Faktor, kontinuierliche Marker entlang Hostroute, native/WASM-Parität | erledigt |
 | [P1-002](../tasks/P1-002-character-routines.md) | Bewohner und Tagespläne | Datengetriebene Residents, Home/Job/Routine, Arbeit/Heimkehr; erster passender Inspector | geplant |
 | [P1-003](../tasks/P1-003-npc-behavior.md) | NPC-Verhalten | Einfache Entscheidungen, Ambient-Population, Messung; gemeinsame Actions | geplant |
 | P2.1 | Erster spielbarer Auftrag | Ort/Item/Activity, Kuriermission, Einkommen, Speichern/Laden; erste Content-Editoren | geplant |
@@ -20,6 +20,6 @@ Status 27.11.2026: P0-001, P0-002, P1-001, P1-004, P1-005, P1-006 und P1-007 sin
 | P5 | Öffentlicher Multiplayer | Auth, Rechte, Reconnect, Sicherheit, Hosting/Skalierung | zurückgestellt |
 | später | Erweiterungen | Modulare 3D-Charaktere/Kleidung, komplexe Wirtschaft; Aktienhandel weit nach dem Kernspiel | zurückgestellt |
 
-Reihenfolge: P1-007 → P1-008 → P1-002 → P1-003 → P2.1 → P2.2. Task-IDs sind nicht chronologisch. P2.1 ist der erste echte RPG-Loop (Auftrag, Reise, Übergabe, Einkommen), P2.2 baut einen wiederholbaren Lebens-/Arbeitsloop. P2.1/P2.2 sind Planungsabschnitte, konkrete Task-Dateien erst vor Umsetzung spezifizieren. Kein vollständiges Charakter-/Wirtschaftssystem als Vorbedingung. P1-007 bleibt Karteneditor, keine Scope-Erweiterung.
+Reihenfolge: P1-007 → P1-008 → P1-002 → P1-003 → P2.1 → P2.2. Task-IDs sind nicht chronologisch. P2.1 ist der erste echte RPG-Loop (Auftrag, Reise, Übergabe, Einkommen), P2.2 baut einen wiederholbaren Lebens-/Arbeitsloop. P2.1/P2.2 sind Planungsabschnitte, konkrete Task-Dateien erst vor Umsetzung spezifizieren. Kein vollständiges Charakter-/Wirtschaftssystem als Vorbedingung. P1-008 ergänzt nur die Zeitbasis und Darstellung bestehender Bewegung; es führt keine NPC-Routinen ein.
 
 [Gameplay-Featurekatalog](design/gameplay.md) · [Charaktermodell](design/characters.md) · [Weltsimulation](design/simulation.md) · [World-Studio-Roadmap](design/world-studio-content.md) · [Game Content](architecture/game-content.md). Jede Mechanik erhält ein versioniertes dynamisch ladbares Format, passende Clientprojektion und bei unterstütztem Format einen kleinen Studio-Editor; kein hartcodierter Content. Editor und Game wachsen in vertikalen Schnitten.
