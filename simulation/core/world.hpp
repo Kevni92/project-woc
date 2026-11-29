@@ -10,6 +10,7 @@
 namespace woc {
 
 enum class MovementStatus { idle, traveling, at_location };
+enum class Activity { idle, traveling, working, sleeping };
 enum class MoveRejection { location_not_found, already_traveling, already_at_location, unreachable };
 
 struct Travel {
@@ -30,6 +31,9 @@ struct Character {
     std::optional<std::string_view> location;
     std::optional<Travel> travel;
     std::int64_t bank_balance{};
+    Activity activity = Activity::idle;
+    bool controlled = false;
+    bool routine_dirty = true;
 
     [[nodiscard]] MovementStatus status() const;
 };
@@ -106,6 +110,7 @@ public:
     [[nodiscard]] std::expected<MovementStarted, MoveRejection> move_to(
         std::size_t character, std::string_view location);
     [[nodiscard]] MovementEvents advance();
+    void set_controlled(std::size_t character, bool controlled);
 
     static constexpr std::uint64_t tick_duration_ms = 100;
 
@@ -115,6 +120,7 @@ private:
     const WorldDefinition definition_;
     std::uint64_t tick_ = 0;
     std::vector<Character> characters_;
+    std::vector<std::size_t> routine_order_;
 };
 
 }

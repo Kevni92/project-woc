@@ -32,6 +32,7 @@ struct CharacterSummary {
     Position position;
     MovementStatus status;
     std::optional<Travel> travel;
+    Activity activity;
     bool operator==(const CharacterSummary&) const = default;
 };
 

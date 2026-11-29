@@ -29,6 +29,7 @@ void SimulationHost::disconnect(SessionId session) {
     if (entry == sessions_.end()) return;
     if (entry->second) {
         controllers_[*entry->second].reset();
+        world_.set_controlled(*entry->second, false);
         ++revision_;
     }
     sessions_.erase(entry);
@@ -53,14 +54,19 @@ std::expected<std::optional<MovementStarted>, Rejection> SimulationHost::execute
         if (!world_.characters()[*index].eligible) return std::unexpected(Rejection::not_eligible);
         if (controller == session) return started;
         if (controller) return std::unexpected(Rejection::character_busy);
-        if (controlled) controllers_[*controlled].reset();
+        if (controlled) {
+            controllers_[*controlled].reset();
+            world_.set_controlled(*controlled, false);
+        }
         controlled = index;
         controller = session;
+        world_.set_controlled(*index, true);
     } else {
         if (controller != session) return std::unexpected(Rejection::not_controller);
         if (command == CommandKind::release) {
             controller.reset();
             controlled.reset();
+            world_.set_controlled(*index, false);
         } else {
             auto movement = world_.move_to(*index, location);
             if (!movement) return std::unexpected(rejection(movement.error()));
@@ -102,7 +108,7 @@ View SimulationHost::view(SessionId session) const {
         const auto& character = characters[i];
         result.characters.push_back({
             character.id, character.name, character.eligible, controllers_[i].has_value(),
-            definition().navigation.point(character.position), character.status(), character.travel,
+            definition().navigation.point(character.position), character.status(), character.travel, character.activity,
         });
     }
     if (const auto controlled = sessions_.at(session)) {

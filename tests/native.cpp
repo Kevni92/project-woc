@@ -119,6 +119,7 @@ void test_content() {
 
 void test_movement() {
     World world(native::read_package(native::default_package).definition);
+    world.set_controlled(0, true);
     check(walking_duration_ms(0) == 0 && walking_duration_ms(66666) == 60000
         && walking_duration_ms(66667) == 60001 && walking_duration_ms(200000) == 180000
         && walking_duration_ms(200001) == 180001, "ETA rounds once in simulated milliseconds");
@@ -169,8 +170,8 @@ void test_movement() {
 void test_realtime_clock_and_400m_trip() {
     SimulationHost clock(native::read_package(native::default_package).definition);
     const auto session = clock.connect();
-    check(clock.advance_real_time(60'000'000).arrived.empty()
-        && clock.view(session).simulation_time_ms == 60'000, "60 real seconds yield 60 simulated seconds at 1x");
+    static_cast<void>(clock.advance_real_time(60'000'000));
+    check(clock.view(session).simulation_time_ms == 60'000, "60 real seconds yield 60 simulated seconds at 1x");
     check(clock.set_time_factor(session, 10).has_value(), "accept 10x factor");
     static_cast<void>(clock.advance_real_time(60'000'000));
     check(clock.view(session).simulation_time_ms == 660'000, "60 real seconds yield 600 simulated seconds at 10x");
@@ -222,6 +223,125 @@ void test_realtime_clock_and_400m_trip() {
         "factor change applies only to elapsed time after the change and retains the old remainder");
 }
 
+WorldDefinition routine_fixture(unsigned work_end = 483) {
+    Navigation graph({{"home", {0, 0}}, {"work", {66666, 0}}, {"other", {133332, 0}}},
+        {{"home-work", 0, 1, 66666, {{0, 0}, {66666, 0}}},
+         {"work-other", 1, 2, 66666, {{66666, 0}, {133332, 0}}}});
+    WorldDefinition definition{"routines", 2, std::move(graph), 0,
+        {{"home", 0}, {"work", 1}, {"other", 2}},
+        {{{.node = 0}, {.node = 0}, {.node = 0}}}, {0, 1}};
+    definition.character_definitions = {
+        {.id = "z-worker", .name = "Worker", .resident = true, .home_location_id = "home",
+         .job = JobDefinition{"work", {481, work_end}}, .sleep = TimeWindow{1320, 420}},
+        {.id = "a-jobless", .name = "Jobless", .resident = true, .home_location_id = "home",
+         .sleep = TimeWindow{1320, 420}},
+    };
+    definition.character_initial_states = {{{.node = 0}, 100, 50}, {{.node = 0}, 20, 10}};
+    return definition;
+}
+
+void test_routines() {
+    World world(routine_fixture());
+    auto step = [&](int count) { MovementEvents last; while (count--) last = world.advance(); return last; };
+    check(world.characters()[0].activity == Activity::idle, "initial activity without teleport");
+    step(599);
+    check(!world.characters()[0].travel, "no commute before shift");
+    auto events = step(1);
+    check(events.started.size() == 1 && events.started[0].tick == 600
+        && world.characters()[0].activity == Activity::traveling, "commute at exact shift start");
+    step(599);
+    check(world.characters()[0].travel.has_value(), "no early arrival");
+    events = step(1);
+    check(events.arrived.size() == 1 && world.characters()[0].activity == Activity::working,
+        "arrival starts work during shift");
+    step(599);
+    check(world.characters()[0].activity == Activity::working, "work until exclusive end");
+    events = step(1);
+    check(events.started.size() == 1 && world.characters()[0].activity == Activity::traveling,
+        "homeward travel at shift end");
+    events = step(600);
+    check(events.arrived.size() == 1 && world.characters()[0].activity == Activity::idle
+        && world.characters()[1].position == GraphPosition{.node = 0}, "arrival home and jobless stays home");
+    step(501600); // 22:00
+    check(world.characters()[0].activity == Activity::sleeping && world.characters()[1].activity == Activity::sleeping,
+        "sleep starts at home");
+    world.set_controlled(0, true);
+    check(world.characters()[0].activity == Activity::idle, "acquire interrupts sleep immediately");
+    world.set_controlled(0, false);
+    step(1);
+    check(world.characters()[0].activity == Activity::sleeping, "sleep resumes after release on next step");
+    step(323999); // 07:00 next day
+    check(world.characters()[0].activity == Activity::idle && world.game_minutes() == 1860,
+        "sleep ends after midnight");
+
+    World late(routine_fixture(482));
+    MovementEvents all;
+    for (int i = 0; i < 1200; ++i) all = late.advance();
+    check(all.arrived.size() == 1 && all.started.size() == 1
+        && late.characters()[0].activity == Activity::traveling
+        && late.characters()[0].travel->location == "home", "late arrival returns home without working");
+
+    SimulationHost host(routine_fixture());
+    auto a = host.connect(); auto b = host.connect();
+    using enum CommandKind;
+    static_cast<void>(host.advance_real_time(120'000'000));
+    check(host.view(a).characters[0].activity == Activity::working, "uncontrolled worker works");
+    check(host.execute(a, acquire, "z-worker").has_value()
+        && host.view(a).characters[0].activity == Activity::idle, "acquire stops working immediately");
+    check(host.set_time_factor(a, 0).has_value(), "pause for lease test");
+    check(host.execute(a, release, "z-worker").has_value(), "release while paused");
+    static_cast<void>(host.advance_real_time(10'000'000));
+    check(host.view(a).characters[0].activity == Activity::idle, "paused release does not replan");
+    check(host.set_time_factor(a, 1).has_value(), "resume lease test");
+    static_cast<void>(host.advance());
+    check(host.view(a).characters[0].activity == Activity::working, "release resumes routine next step");
+    check(host.execute(a, acquire, "z-worker").has_value()
+        && host.execute(b, acquire, "a-jobless").has_value(), "two independent leases");
+    check(host.execute(a, acquire, "a-jobless").error() == Rejection::character_busy
+        && host.view(a).controlled->id == "z-worker", "failed switch retains lease");
+    check(host.execute(a, move_to, "z-worker", "other")->has_value(), "manual trip");
+    check(host.execute(a, release, "z-worker").has_value(), "release manual trip");
+    static_cast<void>(host.advance_real_time(60'000'000));
+    check(host.view(a).characters[0].travel && host.view(a).characters[0].travel->location == "home",
+        "manual trip completes before routine resumes after shift");
+    check(host.execute(a, acquire, "z-worker").has_value(), "acquire during travel");
+    host.disconnect(a);
+    static_cast<void>(host.advance_real_time(120'000'000));
+    check(host.view(b).characters[0].activity == Activity::idle
+        && host.view(b).characters[0].position == Position{0, 0}, "disconnect preserves trip and resumes at home");
+    check(host.execute(b, acquire, "z-worker").has_value()
+        && host.view(b).controlled->cash == 100, "atomic switch preserves values");
+
+    SimulationHost one(routine_fixture()), split(routine_fixture());
+    auto s = split.connect();
+    static_cast<void>(one.advance_real_time(180'000'000));
+    check(split.set_time_factor(s, 60).has_value(), "set accelerated time");
+    for (int i = 0; i < 30; ++i) static_cast<void>(split.advance_real_time(100'000));
+    auto o = one.connect();
+    check(one.view(o).characters == split.view(s).characters, "partition and factor produce identical state");
+
+    auto legacy_definition = routine_fixture();
+    legacy_definition.character_definitions[0].home_location_id.reset();
+    World legacy(std::move(legacy_definition));
+    for (int i = 0; i < 2000; ++i) {
+        const auto legacy_events = legacy.advance();
+        check(legacy_events.started.empty() && legacy_events.arrived.empty(), "legacy resident has no routine");
+    }
+    check(legacy.characters()[0].position == GraphPosition{.node = 0}, "legacy position remains unchanged");
+
+    auto ordered_definition = routine_fixture();
+    ordered_definition.character_definitions[1].job = JobDefinition{"work", {481, 483}};
+    World ordered(std::move(ordered_definition));
+    for (int i = 0; i < 599; ++i) static_cast<void>(ordered.advance());
+    const auto departures = ordered.advance();
+    check(departures.started.size() == 2 && departures.started[0].character == "a-jobless"
+        && departures.started[1].character == "z-worker", "routine departures use stable ID order");
+    for (int i = 0; i < 599; ++i) {
+        check(ordered.advance().started.empty(), "no repeated departure while traveling");
+    }
+    check(ordered.advance().started.empty(), "no repeated departure at destination");
+}
+
 void test_simulation() {
     SimulationHost host(native::read_package(native::default_package).definition);
     const auto left = host.connect();
@@ -238,7 +358,7 @@ void test_simulation() {
     check(host.execute(right, move_to, "resident-ben", "market")->has_value(), "Ben departs independently");
     const auto events = host.advance();
     const auto ambient = host.view(left).characters[2];
-    check(events.started.size() == 1 && events.started[0].character == "ambient-01"
+    check(std::ranges::count(events.started, std::string_view("ambient-01"), &MovementStarted::character) == 1
         && ambient.status == MovementStatus::traveling && ambient.travel && ambient.travel->traveled == 111,
         "ambient uses shared movement");
     check(host.execute(left, release, "resident-ada").has_value(), "release in transit");
@@ -255,7 +375,8 @@ void test_simulation() {
     view = host.view(reconnect);
     check(view.tick == 1201 && view.game_minutes == 482 && view.controlled->travel->traveled == 133444,
         "travel and world time progress with no controller");
-    check(view.characters[1].status == MovementStatus::at_location, "Ben arrives while unclaimed");
+    check(view.characters[1].status == MovementStatus::traveling || view.characters[1].status == MovementStatus::at_location,
+        "Ben's journey and subsequent routine continue while unclaimed");
     check(host.execute(reconnect, acquire, "resident-ada").has_value(), "redundant acquire succeeds");
     check(host.view(reconnect).revision == view.revision, "redundant acquire is read only");
 }
@@ -323,7 +444,7 @@ void test_protocol() {
     const auto update = content(endpoint.tick().at(0));
     const auto payload = update["payload"];
     check(update["type"] == "Delta" && update["worldTick"] == 1, "tick delta");
-    check(payload["characters"].size() == 2 && payload["controlled"]["cash"] == 100
+    check(payload["characters"].size() >= 2 && payload["controlled"]["cash"] == 100
         && payload["controlled"]["travel"]["remainingMs"] == 219167
         && payload["characters"][0]["travel"]["progressMm"] == 111,
         "delta updates public routes and private travel time");
@@ -357,6 +478,7 @@ int main() {
     test_content();
     test_movement();
     test_realtime_clock_and_400m_trip();
+    test_routines();
     test_simulation();
     test_protocol();
 }

@@ -4,7 +4,7 @@ Kartenbasiertes Browser-Crime-RPG mit eigenständig simulierter Welt. Inspiratio
 
 **Stand.** Breakwater und Cove sind als laufzeitladbare Kartenpakete verfügbar. P1-008 implementiert eine monotone Echtzeituhr mit 100-ms-Simulationstakt, gemeinsamem Debug-Zeitfaktor und Routenanimation entlang der Hostgeometrie. Der lokale OSM-Importer erzeugt City-v3-Pakete aus einem PBF, Landpolygonen und einer frei geformten Auswahl. World Studio stellt dafür eine eigenständige lokale Kartenoberfläche bereit. Karte und Debugger verwenden denselben autoritativen C++-Kern über den WebAssembly-Worker oder den nativen Loopback-WebSocket-Host. [P1-008-Abnahme](tasks/P1-008-realtime-clock-motion.md) · [Import und Messungen](tasks/P1-006-osm-world-importer.md) · [World Studio](tools/world-studio/README.md)
 
-P1-002 ist in Arbeit: Beide mitgelieferten Pakete laden Charakterdefinitionen und Startzustände aus Gameplay-Modulen. Modulfreie Bestandskarten bleiben im Legacy-Modus spielbar. Tagesplan-Scheduler, Gameplay-Hash im Handshake und Studio-Inspector folgen noch. [Paketformat](docs/architecture/world-package.md) · [P1-002](tasks/P1-002-character-routines.md)
+P1-002 ist in Arbeit: Beide mitgelieferten Pakete laden Charakterdefinitionen und Startzustände aus Gameplay-Modulen. Modulfreie Bestandskarten bleiben im Legacy-Modus spielbar. Der autoritative Tagesplan-Scheduler l?uft im C++-Core; Aktivit?tsprojektion und Gameplay-Hash im Handshake sowie der Studio-Inspector folgen noch. [Paketformat](docs/architecture/world-package.md) · [P1-002](tasks/P1-002-character-routines.md)
 
 ## Lokal bauen und starten
 

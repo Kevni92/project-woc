@@ -43,7 +43,8 @@ for (const mode of modes) {
         controlled: { travel: { locationId: 'workshop', progressMm: 133333, remainingMs: 99267 } },
       } });
       expect(request('final-c')).toMatchObject({ payload: { controlled: { travel: null, locationId: 'market' } } });
-      expect(request('final-d')).toMatchObject({ payload: { controlled: { travel: null, locationId: 'workshop' } } });
+      expect(request('final-d')).toMatchObject({ payload: { controlled: { locationId: null,
+        travel: { locationId: 'cafe', progressMm: 23000, remainingMs: 226467 } } } });
 
       for (const [id, character, cash, tick] of [
         ['final-b', 'resident-ada', 100, 2],
@@ -60,7 +61,7 @@ for (const mode of modes) {
         if (message?.type !== 'Snapshot') throw new Error('Missing final snapshot');
         const summary = message.payload.characters.find(row => row.id === character);
         if (id === 'final-c') expect(summary?.position).toEqual({ x: 89, z: -28 });
-        if (id === 'final-d') expect(summary?.position).toEqual({ x: 26, z: 225 });
+        if (id === 'final-d') expect(summary?.travel?.route.points[0]).toEqual({ x: 26, z: 225 });
         expect(message.payload.characters.every(row => !Object.hasOwn(row, 'cash'))).toBe(true);
       }
     } finally {
@@ -168,6 +169,10 @@ for (const mode of modes) {
       await expect(right.getByRole('alert')).toContainText('CHARACTER_BUSY');
       await benRight.getByRole('button', { name: 'Übernehmen' }).click();
       await expect(benRight.getByText('Bargeld · 200')).toBeVisible();
+      // A takeover preserves an already started NPC trip; finish it before issuing a manual trip.
+      await clockControls.getByRole('button', { name: '60×' }).click();
+      await expect(adaLeft.getByRole('button', { name: 'Zu Fuß zu Möwenpark' })).toBeEnabled();
+      await clockControls.getByRole('button', { name: '1×' }).click();
       await adaLeft.getByRole('button', { name: 'Zu Fuß zu Möwenpark' }).click();
       await expect(adaLeft.getByText('Bargeld · 100')).toBeVisible();
       await expect(adaRight.getByText('0 m / 0 m')).toHaveCount(0);

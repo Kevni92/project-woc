@@ -1,10 +1,17 @@
 #include "core/world.hpp"
 
+#include <algorithm>
+#include <numeric>
 #include <utility>
 
 namespace woc {
 namespace {
 
+bool contains(TimeWindow window, std::uint64_t time_ms) {
+    const auto minute = (time_ms / 60'000) % 1440;
+    return window.start < window.end ? minute >= window.start && minute < window.end
+                                     : minute >= window.start || minute < window.end;
+}
 }
 
 std::uint64_t walking_duration_ms(Distance length) {
@@ -36,6 +43,16 @@ World::World(WorldDefinition definition) : definition_(std::move(definition)) {
             }
         }
     }
+    routine_order_.resize(characters_.size());
+    std::iota(routine_order_.begin(), routine_order_.end(), 0);
+    std::ranges::sort(routine_order_, {}, [this](auto i) { return characters_[i].id; });
+}
+
+void World::set_controlled(std::size_t index, bool controlled) {
+    auto& character = characters_.at(index);
+    character.controlled = controlled;
+    character.routine_dirty = true;
+    character.activity = character.travel ? Activity::traveling : Activity::idle;
 }
 
 std::expected<Route, MoveRejection> World::preview(std::size_t index, std::string_view location) const {
@@ -52,6 +69,7 @@ MovementStarted World::start(Character& character, Route route, std::optional<st
     const auto destination = route.destination;
     character.location.reset();
     character.travel.emplace(std::move(route), location, simulation_time_ms(), 0);
+    character.activity = Activity::traveling;
     ++character.position_revision;
     return {character.id, destination, location, tick_};
 }
@@ -65,6 +83,7 @@ std::expected<MovementStarted, MoveRejection> World::move_to(std::size_t index, 
 
 MovementEvents World::advance() {
     MovementEvents events;
+    const auto previous_time = game_time_ms();
     for (std::size_t i = 0; i < characters_.size(); ++i) {
         auto& ambient = characters_[i];
         const auto& patrol = definition_.character_definitions[i].patrol;
@@ -91,7 +110,30 @@ MovementEvents World::advance() {
             const EntityArrived event{character.id, trip.route.destination, trip.location, tick_};
             character.location = trip.location;
             character.travel.reset();
+            character.activity = Activity::idle;
+            character.routine_dirty = true;
             events.arrived.push_back(event);
+        }
+    }
+    for (const auto i : routine_order_) {
+        auto& character = characters_[i];
+        const auto& definition = definition_.character_definitions[i];
+        if (!definition.resident || !definition.home_location_id || character.controlled) continue;
+        const bool working_hours = definition.job && contains(definition.job->hours, game_time_ms());
+        const bool sleeping_hours = definition.sleep && contains(*definition.sleep, game_time_ms());
+        const bool changed = (definition.job && contains(definition.job->hours, previous_time) != working_hours)
+            || (definition.sleep && contains(*definition.sleep, previous_time) != sleeping_hours);
+        if (!character.routine_dirty && !changed) continue;
+        character.routine_dirty = false;
+        if (character.travel) continue;
+        const auto& target = working_hours ? definition.job->work_location_id : *definition.home_location_id;
+        const auto access = definition_.locations.at(target);
+        if (character.position == GraphPosition{.node = access}) {
+            character.activity = working_hours ? Activity::working
+                : sleeping_hours ? Activity::sleeping : Activity::idle;
+        } else {
+            character.activity = Activity::idle;
+            if (auto movement = move_to(i, target)) events.started.push_back(*movement);
         }
     }
     return events;
