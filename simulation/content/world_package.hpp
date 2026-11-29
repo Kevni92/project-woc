@@ -2,6 +2,8 @@
 
 #include "core/world.hpp"
 
+#include <utility>
+
 namespace woc::content {
 
 inline constexpr std::size_t max_manifest_bytes = 65'536;
@@ -15,6 +17,9 @@ struct PackageFile {
     std::size_t bytes;
     std::string sha256;
 };
+
+// Call only with descriptors whose bytes have already passed size and hash checks.
+[[nodiscard]] std::string gameplay_hash(const std::vector<std::pair<std::string, std::string>>& verified_modules);
 
 struct PackageManifest {
     std::string world_id;

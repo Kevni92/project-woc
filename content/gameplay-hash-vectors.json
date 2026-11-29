@@ -1,0 +1,32 @@
+[
+  {
+    "modules": [],
+    "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "modules": [
+      {
+        "role": "initial-state",
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      {
+        "role": "characters",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "hash": "0eedf0a33a9f9e65075cef6d1365dc0945e10ab98d66b04062b29ef6319434c2"
+  },
+  {
+    "modules": [
+      {
+        "role": "characters",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "role": "initial-state",
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ],
+    "hash": "0eedf0a33a9f9e65075cef6d1365dc0945e10ab98d66b04062b29ef6319434c2"
+  }
+]

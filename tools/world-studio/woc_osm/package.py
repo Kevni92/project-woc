@@ -18,6 +18,13 @@ FILE_SCHEMAS = {
 }
 
 
+def gameplay_hash(verified_modules):
+    """Hash descriptors only after their actual bytes have been verified."""
+    lines = "".join(f'{module["role"]}:{module["sha256"]}\n'
+                    for module in sorted(verified_modules, key=lambda module: module["role"]))
+    return hashlib.sha256(lines.encode("utf-8")).hexdigest()
+
+
 def digest_file(path):
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()

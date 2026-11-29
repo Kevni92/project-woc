@@ -1,6 +1,6 @@
 # P1-002 — Charakterdaten, Tagespläne und Scheduler
 
-Status: bereit zur Umsetzung (29.11.2026). Die folgenden technischen Festlegungen sind ENTWURF für diesen Prototyp, kein endgültiges Gameplay-Balancing.
+Status: begonnen; Abschnitt 1 unvollständig. Die folgenden technischen Festlegungen sind ENTWURF für diesen Prototyp, kein endgültiges Gameplay-Balancing.
 Abhängigkeiten: P1-001, P1-005, P1-006, P1-007, P1-008 (erledigt).
 Grundlagen: [Charaktere](../docs/design/characters.md), [Simulation](../docs/design/simulation.md), [Game Content](../docs/architecture/game-content.md), [World Package](../docs/architecture/world-package.md), [Protokoll](../docs/architecture/protocol.md), [Studio-Content](../docs/design/world-studio-content.md).
 
@@ -51,4 +51,6 @@ Bedürfnisverbrauch, Skills, Persönlichkeits-/Beziehungswirkung, Gehalt, Wirtsc
 5. README, Architektur-/Design-Dokumente, Roadmap, Entscheidungslog und diesen Task auf tatsächlichen Stand bringen; nachvollziehbare Commits auf main pushen.
 
 ## Ergebnis
-Noch nicht implementiert. Nach Umsetzung geänderte Komponenten, tatsächliche Testzahlen, Skips, Messwerte und offene Grenzen ergänzen.
+Teilstand: Die beiden strukturellen JSON-Schemas sowie Funktionen zur Gameplay-Hashberechnung mit gemeinsamen C++-/TypeScript-/Python-Testvektoren sind angelegt. Die Hashfunktionen setzen bereits verifizierte Deskriptoren voraus; sie sind noch nicht in die Paketloader eingebunden. Schemaübergreifende Referenz-, Zeitfenster- und Tierprüfungen fehlen. Insbesondere laden die Hosts noch keine Gameplay-Module, die Population ist weiterhin fest, Breakwater und Cove sind nicht migriert. Legacy-Verhalten ist unverändert. Scheduler, Protokoll v5 und Inspector sind offen; P1-002 ist nicht abgeschlossen.
+
+Prüfungen für diesen Teilstand: Native- und WASM-Build sowie CTest 1/1 bestanden; Client-Typecheck ohne Fehler/Warnungen, gezielter Client-Vitest 6/6 und Python-Schematests 3/3 bestanden. Der erste native Buildversuch ohne Visual-Studio-Umgebung schlug wegen fehlender Standardheader fehl; nach Initialisierung der Umgebung erfolgreich. Ein WASM-Versuch mit versehentlich auf ein Leerzeichen gesetztem `EM_LLVM_ROOT` schlug fehl; ohne diese Variable erfolgreich. Weitere Abnahme einschließlich Modul- und Legacy-Integration steht aus.

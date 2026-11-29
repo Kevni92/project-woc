@@ -4,6 +4,7 @@
 
 #include <nlohmann/json-schema.hpp>
 #include <picosha2.h>
+#include <algorithm>
 #include <stdexcept>
 
 namespace woc::content {
@@ -47,6 +48,14 @@ Json validate_visual(const PackageManifest& manifest, std::string_view bytes) {
     return visual;
 }
 
+}
+
+std::string gameplay_hash(const std::vector<std::pair<std::string, std::string>>& verified_modules) {
+    auto modules = verified_modules;
+    std::ranges::sort(modules, {}, &std::pair<std::string, std::string>::first);
+    std::string input;
+    for (const auto& [role, hash] : modules) input += role + ":" + hash + "\n";
+    return picosha2::hash256_hex_string(input.begin(), input.end());
 }
 
 PackageManifest parse_manifest(std::string_view bytes) {

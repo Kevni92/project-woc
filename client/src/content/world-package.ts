@@ -92,6 +92,12 @@ async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+// Descriptors must already have been verified against the actual module bytes.
+export async function gameplayHash(verifiedModules: readonly { role: string; sha256: string }[]): Promise<string> {
+  const sorted = [...verifiedModules].sort((a, b) => a.role < b.role ? -1 : a.role > b.role ? 1 : 0);
+  return sha256(new TextEncoder().encode(sorted.map(module => `${module.role}:${module.sha256}\n`).join('')));
+}
+
 export async function loadWorldPackage(root: URL, fetchFile: typeof fetch = fetch): Promise<WorldPackage> {
   const manifestBytes = await readBytes(root, 'manifest.json', manifestLimit, fetchFile);
   const manifest = decode(manifestBytes, 'manifest.json');

@@ -342,6 +342,13 @@ void test_protocol() {
 }
 
 int main() {
+    std::ifstream input("content/gameplay-hash-vectors.json");
+    const auto vectors = json::parse(input);
+    for (const auto& vector : vectors) {
+        std::vector<std::pair<std::string, std::string>> modules;
+        for (const auto& module : vector.at("modules")) modules.emplace_back(module.at("role"), module.at("sha256"));
+        check(content::gameplay_hash(modules) == vector.at("hash").get<std::string>(), "gameplay hash vector");
+    }
     test_routing();
     test_content();
     test_movement();

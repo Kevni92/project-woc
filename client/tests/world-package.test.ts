@@ -1,10 +1,15 @@
 import { createHash } from 'node:crypto';
 import { expect, test } from 'vitest';
-import { loadWorldPackage, worldPackageUrl } from '../src/content/world-package';
+import { gameplayHash, loadWorldPackage, worldPackageUrl } from '../src/content/world-package';
+import vectors from '../../content/gameplay-hash-vectors.json';
 import { packageFile, packageJson } from './package-files';
 
 const base = new URL('https://woc.example/game/');
 const root = new URL('worlds/cove/', base);
+
+test('computes shared gameplay hash vectors', async () => {
+  for (const vector of vectors) expect(await gameplayHash(vector.modules)).toBe(vector.hash);
+});
 
 function load(world = 'cove', replacements: Record<string, Buffer | null> = {}) {
   return loadWorldPackage(root, async input => {
