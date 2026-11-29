@@ -11,13 +11,15 @@ export type Mode = 'wasm' | 'ws';
 export type Frame =
   | { op: 'open' | 'close'; connection: number }
   | { op: 'send'; connection: number; message: unknown }
-  | { op: 'tick' };
+  | { op: 'tick' }
+  | { op: 'elapse'; microseconds: number };
 export type Delivery = { connection: number; message: ServerMessage };
 
 const connections = new Map<number, Transport>();
 const deliveries: Delivery[] = [];
 let factory: TransportFactory;
 let tick: (() => void) | undefined;
+let elapse: ((microseconds: number) => void) | undefined;
 let identity: WorldIdentity;
 
 export async function start(mode: Mode, url: string, slug: string, worldBase?: string): Promise<void> {
@@ -27,12 +29,18 @@ export async function start(mode: Mode, url: string, slug: string, worldBase?: s
   identity = world.identity;
   factory = wasm?.factory ?? (() => new WebSocketTransport(url));
   tick = wasm?.tick;
+  elapse = wasm?.elapse;
 }
 
 export async function apply(frame: Frame): Promise<void> {
   if (frame.op === 'tick') {
     if (!tick) throw new Error('Manual WASM host required');
     tick();
+    return;
+  }
+  if (frame.op === 'elapse') {
+    if (!elapse) throw new Error('Manual WASM host required');
+    elapse(frame.microseconds);
     return;
   }
   const { connection } = frame;
@@ -66,19 +74,19 @@ export async function measurePreviews(locationId: string, samples: number) {
   if (!result.accepted) throw new Error('Unable to acquire benchmark character');
   const elapsed = [];
   let distanceMm = 0;
-  let durationTicks = 0;
+  let durationMs = 0;
   for (let i = 0; i < samples + 2; i++) {
     const start = performance.now();
     const preview = await client.previewRoute('resident-ada', locationId);
     if (!preview.accepted) throw new Error('No benchmark route: ' + preview.code);
     distanceMm = preview.route.distanceMm;
-    durationTicks = preview.route.durationTicks;
+    durationMs = preview.route.durationMs;
     if (i >= 2) elapsed.push(performance.now() - start);
   }
   await client.disconnect();
   elapsed.sort((a, b) => a - b);
   return { medianMs: elapsed[Math.floor(elapsed.length / 2)], p95Ms: elapsed[Math.ceil(elapsed.length * .95) - 1],
-    distanceMm, durationTicks, samples };
+    distanceMm, durationMs, samples };
 }
 
 let state: ClientState;

@@ -30,7 +30,7 @@ function routeWorld(page: Page, directory: string) {
 }
 
 const send = (type: string, requestId: string, payload = {}): Frame => ({
-  op: 'send', connection: 1, message: { protocolVersion: 3, type, requestId, payload },
+  op: 'send', connection: 1, message: { protocolVersion: 4, type, requestId, payload },
 });
 
 for (const slug of ['osm-fixture', 'osm-fixture-island', 'bremen-1km', 'bremen-nord-5km']) {
@@ -49,16 +49,19 @@ for (const slug of ['osm-fixture', 'osm-fixture-island', 'bremen-1km', 'bremen-n
       const routeResult = nativeTranscript(frames, slug, packageDir(slug)).at(-1)!
         .find(delivery => delivery.message.type === 'RoutePreviewResult')?.message;
       if (routeResult?.type !== 'RoutePreviewResult' || !routeResult.payload.accepted) throw new Error('Missing fixture route');
-      const duration = routeResult.payload.route.durationTicks;
+      const duration = routeResult.payload.route.durationMs;
       frames.push(send('Command', 'move', { action: 'MoveTo', ...trip }),
-        ...Array.from({ length: duration }, (): Frame => ({ op: 'tick' })),
+        { op: 'elapse', microseconds: Math.ceil(duration / 100) * 100_000 },
         send('SnapshotRequest', 'arrival'), { op: 'close', connection: 1 });
 
       await routeWorld(page, packageDir(slug));
       const server = mode === 'ws' ? await startServer(true, slug, packageDir(slug)) : undefined;
       try {
         await startHarness(page, mode, server?.url ?? '', slug, externalBase);
-        const received = await compareTranscript(page, frames, slug, server?.tick, packageDir(slug));
+        const received = await compareTranscript(page, frames, slug, server && (frame => {
+          if (frame.op === 'tick') server.tick();
+          else server.elapse(frame.microseconds);
+        }), packageDir(slug));
         const request = (id: string) => received.find(({ message }) => message.requestId === id)?.message;
         expect(request('hello')).toMatchObject({ payload: { worldId: slug, worldSchemaVersion: 3 } });
         expect(request('control')).toMatchObject({ payload: { accepted: true } });

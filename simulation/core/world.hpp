@@ -15,8 +15,9 @@ enum class MoveRejection { location_not_found, already_traveling, already_at_loc
 struct Travel {
     Route route;
     std::optional<std::string_view> location;
-    std::uint64_t started_at;
+    std::uint64_t started_at_ms;
     Distance traveled{};
+    bool operator==(const Travel&) const = default;
 };
 
 struct Character {
@@ -63,7 +64,8 @@ struct WorldDefinition {
     std::array<NodeIndex, 2> ambient_patrol;
 };
 
-[[nodiscard]] std::uint64_t walking_ticks(Distance length);
+[[nodiscard]] std::uint64_t walking_duration_ms(Distance length);
+[[nodiscard]] Distance walking_distance_mm(std::uint64_t elapsed_ms);
 
 class World {
 public:
@@ -75,12 +77,16 @@ public:
     [[nodiscard]] const auto& characters() const { return characters_; }
     [[nodiscard]] const WorldDefinition& definition() const { return definition_; }
     [[nodiscard]] std::uint64_t tick() const { return tick_; }
-    [[nodiscard]] std::uint64_t game_minutes() const { return 480 + tick_; }
+    [[nodiscard]] std::uint64_t simulation_time_ms() const { return tick_ * tick_duration_ms; }
+    [[nodiscard]] std::uint64_t game_time_ms() const { return 8ULL * 60 * 60 * 1000 + simulation_time_ms(); }
+    [[nodiscard]] std::uint64_t game_minutes() const { return game_time_ms() / 60'000; }
     [[nodiscard]] std::expected<Route, MoveRejection> preview(
         std::size_t character, std::string_view location) const;
     [[nodiscard]] std::expected<MovementStarted, MoveRejection> move_to(
         std::size_t character, std::string_view location);
     [[nodiscard]] MovementEvents advance();
+
+    static constexpr std::uint64_t tick_duration_ms = 100;
 
 private:
     MovementStarted start(Character& character, Route route, std::optional<std::string_view> location);

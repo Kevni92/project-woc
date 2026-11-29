@@ -9,7 +9,8 @@ import { MapPalette, twilight } from './palette';
 import type { City, Point } from './city-data';
 import { parts } from './area-geometry';
 import type { Anchor, MarkerLayout, ScreenAnchor } from './map-anchors';
-import type { Route } from '../simulation/protocol';
+import { extrapolatedProgress, positionOnRoute } from './route-motion';
+import type { Route, TimeFactor, Travel } from '../simulation/protocol';
 import type { MapTheme, MapVisuals } from './visual-data';
 
 export interface MapFrame {
@@ -23,6 +24,10 @@ export interface MapFrame {
   readonly labelColor: string;
   readonly scale: number;
   readonly scaleWidth: number;
+}
+
+export interface MovingAnchor extends Anchor {
+  readonly travel?: Travel | null;
 }
 
 export class MapRenderer {
@@ -48,7 +53,10 @@ export class MapRenderer {
   private dragged = false;
   private rotating = false;
   private selectedBuilding?: string;
-  private characters: readonly Anchor[] = [];
+  private characters: readonly MovingAnchor[] = [];
+  private simulationTimeMs = 0;
+  private timeFactor: TimeFactor = 0;
+  private clockSampleWallMs = 0;
   private daylight = -1;
   private labelColor = '';
   private width = 0;
@@ -117,8 +125,15 @@ export class MapRenderer {
     this.invalidate();
   }
 
-  setCharacters(characters: readonly Anchor[]) {
+  setCharacters(characters: readonly MovingAnchor[]) {
     this.characters = characters;
+    this.invalidate();
+  }
+
+  setSimulationClock(simulationTimeMs: number, timeFactor: TimeFactor) {
+    this.simulationTimeMs = simulationTimeMs;
+    this.timeFactor = timeFactor;
+    this.clockSampleWallMs = performance.now();
     this.invalidate();
   }
 
@@ -205,7 +220,8 @@ export class MapRenderer {
     this.animation = 0;
     if (!this.width || !this.height) return;
     const seconds = this.lastFrame ? Math.min((time - this.lastFrame) / 1000, 0.05) : 1 / 60;
-    const moving = this.view.advance(seconds, this.reducedMotion.matches);
+    const moving = this.view.advance(seconds, this.reducedMotion.matches)
+      || (!!this.timeFactor && this.characters.some(character => character.travel && character.travel.remainingMs > 0));
     this.lastFrame = time;
     const { detail, camera, verticalSpan } = this.view;
     this.geography.setDetail(detail, visibilityAt(verticalSpan, this.theme.lod.facadeSpanM),
@@ -221,7 +237,15 @@ export class MapRenderer {
     const metersPerPixel = verticalSpan / this.height;
     const maxScaleWidth = this.width <= 380 ? 54 : 108;
     const scale = [500, 200, 100, 50, 20, 10, 5, 2, 1].find(meters => meters <= metersPerPixel * maxScaleWidth) ?? 1;
-    const characters = project(this.characters);
+    const predictedSimulationTimeMs = this.simulationTimeMs + Math.max(0, time - this.clockSampleWallMs) * this.timeFactor;
+    const movingCharacters = this.characters.map(character => {
+      const travel = character.travel;
+      if (!travel || !this.timeFactor) return character;
+      const elapsed = Math.min(travel.remainingMs, Math.max(0, predictedSimulationTimeMs - this.simulationTimeMs));
+      const progress = extrapolatedProgress(travel.route, travel.progressMm, elapsed);
+      return { ...character, position: positionOnRoute(travel.route, progress) };
+    });
+    const characters = project(movingCharacters);
     const layout = layoutMarkers([...characters, ...project(this.locations)], this.width, this.height);
     const building = this.selectedBuilding ? this.buildings.get(this.selectedBuilding) : undefined;
     this.onFrame({

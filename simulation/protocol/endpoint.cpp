@@ -1,6 +1,7 @@
 #include "protocol/endpoint.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <initializer_list>
 #include <nlohmann/json.hpp>
 #include <utility>
@@ -9,7 +10,7 @@ namespace woc::protocol {
 namespace {
 
 using Json = nlohmann::json;
-constexpr int version = 3;
+constexpr int version = 4;
 constexpr std::size_t command_history_size = 64;
 
 std::string_view error_code(Rejection rejection) {
@@ -22,6 +23,7 @@ std::string_view error_code(Rejection rejection) {
         case Rejection::already_traveling: return "ALREADY_TRAVELING";
         case Rejection::already_at_location: return "ALREADY_AT_LOCATION";
         case Rejection::unreachable: return "UNREACHABLE";
+        case Rejection::invalid_time_factor: return "INVALID_TIME_FACTOR";
     }
     return "UNREACHABLE";
 }
@@ -65,22 +67,59 @@ std::string_view movement_status(MovementStatus status) {
     return "Idle";
 }
 
-Json summary(const CharacterSummary& character) {
+std::vector<Position> route_points(const Route& route, const Navigation& navigation) {
+    return navigation.geometry(route);
+}
+
+Distance rounded_segment_length(Position from, Position to) {
+    const auto x = to.x - from.x;
+    const auto z = to.z - from.z;
+    const auto squared = x * x + z * z;
+    auto low = static_cast<Distance>(std::sqrt(static_cast<long double>(squared)));
+    if (squared - low * low > low) ++low;
+    return low;
+}
+
+Json route_details(const Route& route, const Navigation& navigation);
+
+Json travel_details(const Travel& trip, const Navigation& navigation, std::uint64_t simulation_time_ms) {
+    const auto elapsed = simulation_time_ms - trip.started_at_ms;
+    const auto duration = walking_duration_ms(trip.route.length);
     return {
+        {"locationId", trip.location ? Json(*trip.location) : Json(nullptr)},
+        {"startTimeMs", trip.started_at_ms}, {"progressMm", trip.traveled},
+        {"remainingMs", duration > elapsed ? duration - elapsed : 0},
+        {"route", route_details(trip.route, navigation)},
+    };
+}
+
+Json summary(const CharacterSummary& character, const Navigation& navigation, std::uint64_t simulation_time_ms) {
+    Json result = {
         {"id", character.id}, {"name", character.name}, {"eligible", character.eligible},
         {"occupied", character.occupied},
         {"position", position(character.position)}, {"status", movement_status(character.status)},
+        {"travel", nullptr},
     };
+    if (character.travel) result["travel"] = travel_details(*character.travel, navigation, simulation_time_ms);
+    return result;
 }
 
 Json route_details(const Route& route, const Navigation& navigation) {
     auto points = Json::array();
-    for (const auto point : navigation.geometry(route)) points.push_back(position(point));
+    auto progress = Json::array();
+    const auto geometry = route_points(route, navigation);
+    Distance cumulative = 0;
+    for (std::size_t i = 0; i < geometry.size(); ++i) {
+        points.push_back(position(geometry[i]));
+        if (i) cumulative += rounded_segment_length(geometry[i - 1], geometry[i]);
+        progress.push_back(cumulative);
+    }
     auto edges = Json::array();
     for (const auto& leg : route.legs) edges.push_back(navigation.edges()[leg.edge].id);
     return {
-        {"distanceMm", route.length}, {"durationTicks", walking_ticks(route.length)},
-        {"points", std::move(points)}, {"edgeIds", std::move(edges)},
+        {"distanceMm", route.length}, {"durationMs", walking_duration_ms(route.length)},
+        {"points", std::move(points)}, {"pointProgressMm", std::move(progress)},
+        {"edgeIds", std::move(edges)},
     };
 }
 
@@ -88,7 +127,7 @@ Json projection(const View& view, const Navigation& navigation, const View* prev
     Json characters = Json::array();
     for (std::size_t i = 0; i < view.characters.size(); ++i) {
         if (!previous || view.characters[i] != previous->characters[i]) {
-            characters.push_back(summary(view.characters[i]));
+            characters.push_back(summary(view.characters[i], navigation, view.simulation_time_ms));
         }
     }
     Json controlled = nullptr;
@@ -101,15 +140,13 @@ Json projection(const View& view, const Navigation& navigation, const View* prev
         };
         if (character.travel) {
             const auto& trip = *character.travel;
-            controlled["travel"] = {
-                {"locationId", *trip.location}, {"startTick", trip.started_at}, {"progressMm", trip.traveled},
-                {"remainingTicks", walking_ticks(trip.route.length) - (view.tick - trip.started_at)},
-                {"route", route_details(trip.route, navigation)},
-            };
+            controlled["travel"] = travel_details(trip, navigation, view.simulation_time_ms);
         }
     }
     Json result = {
         {"revision", view.revision}, {"gameMinutes", view.game_minutes},
+        {"simulationTimeMs", view.simulation_time_ms}, {"gameTimeMs", view.game_time_ms},
+        {"timeFactor", view.time_factor},
         {"characters", std::move(characters)}, {"controlled", std::move(controlled)},
     };
     if (previous) {
@@ -196,7 +233,7 @@ Deliveries Endpoint::receive(ConnectionId id, std::string_view wire) {
     if (message["protocolVersion"] != version) {
         // Older clients can read the rejection using their own error envelope.
         const auto& requested = message["protocolVersion"];
-        const int error_version = requested == 1 ? 1 : requested == 2 ? 2 : version;
+        const int error_version = requested == 1 ? 1 : requested == 2 ? 2 : requested == 3 ? 3 : version;
         deliveries.push_back({id, encode(connection.sequence, "Error", request_id,
             {{"code", "UNSUPPORTED_VERSION"}}, host_.world_tick(), error_version)});
         return deliveries;
@@ -216,7 +253,8 @@ Deliveries Endpoint::receive(ConnectionId id, std::string_view wire) {
                 {"sessionId", "session-" + std::to_string(*connection.session)},
                 {"worldId", host_.definition().id}, {"worldSchemaVersion", host_.definition().version},
                 {"worldRevision", world_revision_}, {"semanticHash", semantic_hash_},
-                {"capabilities", Json::array({"CharacterControl", "FootTravel", "SnapshotDelta"})},
+                {"capabilities", Json::array({"CharacterControl", "FootTravel", "SnapshotDelta",
+                    "TimedTravel", "DebugTimeControl"})},
             });
             send("Snapshot", projection(*connection.last_view, host_.definition().navigation), false);
         }
@@ -256,19 +294,31 @@ Deliveries Endpoint::receive(ConnectionId id, std::string_view wire) {
         return deliveries;
     }
     const auto action = read_id(payload, "action");
-    const auto character = read_id(payload, "characterId");
-    const auto location = read_id(payload, "locationId");
+    const bool time_control = action == "SetTimeFactor";
+    const auto character = time_control ? std::string_view("simulation") : read_id(payload, "characterId");
+    const auto factor_cache_key = time_control && payload.contains("factor") ? payload["factor"].dump() : std::string{};
+    const auto location = time_control ? std::string_view(factor_cache_key) : read_id(payload, "locationId");
     const bool move = action == "MoveTo";
-    const bool valid_payload = move ? has_exact_keys(payload, {"action", "characterId", "locationId"})
-        : has_exact_keys(payload, {"action", "characterId"});
+    const bool valid_payload = time_control
+        ? has_exact_keys(payload, {"action", "factor"}) && payload["factor"].is_number_integer()
+        : move ? has_exact_keys(payload, {"action", "characterId", "locationId"})
+            : has_exact_keys(payload, {"action", "characterId"});
     if (!valid_payload || action.empty() || character.empty() || (move && location.empty())) {
         error("INVALID_MESSAGE");
         return deliveries;
     }
-    const auto kind = command_kind(action);
-    if (!kind) {
+    const auto kind = time_control ? std::optional<CommandKind>{} : command_kind(action);
+    if (!time_control && !kind) {
         error("UNKNOWN_COMMAND");
         return deliveries;
+    }
+    std::optional<unsigned> requested_factor;
+    if (time_control && payload["factor"].is_number_unsigned()) {
+        const auto value = payload["factor"].get<std::uint64_t>();
+        if (value <= 60) requested_factor = static_cast<unsigned>(value);
+    } else if (time_control) {
+        const auto value = payload["factor"].get<std::int64_t>();
+        if (value >= 0 && value <= 60) requested_factor = static_cast<unsigned>(value);
     }
     const auto send_result = [&](const CachedCommand& command) {
         Json result = {{"accepted", !command.rejection}, {"revision", command.revision}};
@@ -287,8 +337,17 @@ Deliveries Endpoint::receive(ConnectionId id, std::string_view wire) {
         return deliveries;
     }
 
-    const auto outcome = host_.execute(*connection.session, *kind, character, location);
-    const auto rejection = outcome ? std::nullopt : std::optional{outcome.error()};
+    std::optional<Rejection> rejection;
+    if (time_control) {
+        if (!requested_factor) rejection = Rejection::invalid_time_factor;
+        else {
+            const auto outcome = host_.set_time_factor(*connection.session, *requested_factor);
+            if (!outcome) rejection = outcome.error();
+        }
+    } else {
+        const auto outcome = host_.execute(*connection.session, *kind, character, location);
+        if (!outcome) rejection = outcome.error();
+    }
     if (connection.commands.size() == command_history_size) {
         connection.commands.pop_front();
     }
@@ -301,7 +360,11 @@ Deliveries Endpoint::receive(ConnectionId id, std::string_view wire) {
 }
 
 Deliveries Endpoint::tick() {
-    static_cast<void>(host_.advance());
+    return elapse(World::tick_duration_ms * 1000);
+}
+
+Deliveries Endpoint::elapse(std::uint64_t real_microseconds) {
+    static_cast<void>(host_.advance_real_time(real_microseconds));
     Deliveries deliveries;
     publish_changes(deliveries);
     return deliveries;

@@ -33,6 +33,10 @@ export async function startServer(manual: boolean, world = 'breakwater', directo
         if (!manual) throw new Error('Expected manual clock');
         child.stdin.write('tick\n');
       },
+      elapse(microseconds: number) {
+        if (!manual) throw new Error('Expected manual clock');
+        child.stdin.write('elapse ' + microseconds + '\n');
+      },
       async stop() {
         if (child.exitCode === null && child.signalCode === null) {
           const exited = once(child, 'exit');

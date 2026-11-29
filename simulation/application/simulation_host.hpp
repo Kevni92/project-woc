@@ -19,7 +19,10 @@ enum class Rejection {
     already_traveling,
     already_at_location,
     unreachable,
+    invalid_time_factor,
 };
+
+inline constexpr std::array<unsigned, 6> allowed_time_factors{0, 1, 2, 5, 10, 60};
 
 struct CharacterSummary {
     std::string_view id;
@@ -28,6 +31,7 @@ struct CharacterSummary {
     bool occupied;
     Position position;
     MovementStatus status;
+    std::optional<Travel> travel;
     bool operator==(const CharacterSummary&) const = default;
 };
 
@@ -47,7 +51,10 @@ struct RoutePreview {
 struct View {
     std::uint64_t revision;
     std::uint64_t tick;
+    std::uint64_t simulation_time_ms;
+    std::uint64_t game_time_ms;
     std::uint64_t game_minutes;
+    unsigned time_factor;
     std::array<CharacterSummary, World::character_count> characters;
     std::optional<ControlledCharacter> controlled;
 };
@@ -62,11 +69,14 @@ public:
         SessionId session, CommandKind command, std::string_view character_id, std::string_view location = {});
     [[nodiscard]] std::expected<RoutePreview, Rejection> preview(
         SessionId session, std::string_view character_id, std::string_view location) const;
+    [[nodiscard]] std::expected<void, Rejection> set_time_factor(SessionId session, unsigned factor);
     [[nodiscard]] View view(SessionId session) const;
     [[nodiscard]] const WorldDefinition& definition() const { return world_.definition(); }
     [[nodiscard]] std::uint64_t world_tick() const { return world_.tick(); }
     [[nodiscard]] std::uint64_t revision() const { return revision_; }
     [[nodiscard]] MovementEvents advance();
+    [[nodiscard]] MovementEvents advance_real_time(std::uint64_t elapsed_microseconds);
+    [[nodiscard]] unsigned time_factor() const { return time_factor_; }
 
 private:
     [[nodiscard]] std::optional<std::size_t> character_index(std::string_view id) const;
@@ -76,6 +86,8 @@ private:
     SessionId next_session_ = 1;
     std::map<SessionId, std::optional<std::size_t>> sessions_;
     std::array<std::optional<SessionId>, World::character_count> controllers_{};
+    unsigned time_factor_ = 1;
+    std::uint64_t accumulated_simulation_microseconds_ = 0;
 };
 
 }

@@ -31,7 +31,8 @@ class Server {
 public:
     Server(asio::io_context& io, unsigned short port, bool manual_clock, woc::content::LoadedWorld world)
         : endpoint_(std::move(world.definition), world.revision, std::move(world.semantic_hash)),
-          acceptor_(io, {asio::ip::address_v4::loopback(), port}), timer_(io) {
+          acceptor_(io, {asio::ip::address_v4::loopback(), port}), timer_(io), last_clock_(Clock::now()),
+          realtime_(!manual_clock) {
         accept();
         if (!manual_clock) {
             schedule_tick();
@@ -51,6 +52,7 @@ public:
     }
 
     void received(ConnectionId id, std::string_view message) {
+        if (realtime_) elapse_realtime();
         deliver(endpoint_.receive(id, message));
     }
 
@@ -58,15 +60,29 @@ public:
         deliver(endpoint_.tick());
     }
 
+    void elapse(std::uint64_t microseconds) {
+        deliver(endpoint_.elapse(microseconds));
+    }
+
 private:
+    using Clock = std::chrono::steady_clock;
     void accept();
     void deliver(Deliveries messages);
 
+    void elapse_realtime() {
+        const auto now = Clock::now();
+        real_time_remainder_ns_ += std::chrono::duration_cast<std::chrono::nanoseconds>(now - last_clock_).count();
+        last_clock_ = now;
+        const auto microseconds = static_cast<std::uint64_t>(real_time_remainder_ns_ / 1000);
+        real_time_remainder_ns_ %= 1000;
+        if (microseconds) elapse(microseconds);
+    }
+
     void schedule_tick() {
-        timer_.expires_after(std::chrono::seconds(1));
+        timer_.expires_after(std::chrono::milliseconds(25));
         timer_.async_wait([this](error_code error) {
             if (!error) {
-                tick();
+                elapse_realtime();
                 schedule_tick();
             }
         });
@@ -77,6 +93,9 @@ private:
     asio::steady_timer timer_;
     std::map<ConnectionId, std::weak_ptr<Peer>> peers_;
     ConnectionId next_connection_ = 1;
+    Clock::time_point last_clock_;
+    std::int64_t real_time_remainder_ns_ = 0;
+    bool realtime_ = false;
 };
 
 class Peer : public std::enable_shared_from_this<Peer> {
@@ -221,6 +240,14 @@ int main(int argc, char** argv) {
             std::thread network([&io] { io.run(); });
             for (std::string line; std::getline(std::cin, line);) {
                 if (line == "tick") asio::post(io, [&server] { server.tick(); });
+                else if (line.starts_with("elapse ")) {
+                    std::uint64_t microseconds{};
+                    const auto value = std::string_view(line).substr(7);
+                    const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), microseconds);
+                    if (error == std::errc{} && end == value.data() + value.size()) {
+                        asio::post(io, [&server, microseconds] { server.elapse(microseconds); });
+                    }
+                }
             }
             asio::post(io, [&io] { io.stop(); });
             network.join();

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { City } from '../render/city-data';
-  import type { CommandResult } from '../simulation/protocol';
+  import type { CommandResult, TimeFactor } from '../simulation/protocol';
   import type { ClientState, SimulationClient } from '../simulation/simulation-client';
 
   const { client, city, title }: { client: SimulationClient; city: City; title: string } = $props();
@@ -41,6 +41,14 @@
     const minute = String(minutes % 60).padStart(2, '0');
     return 'Tag ' + (Math.floor(absoluteHour / 24) + 1) + ', ' + hour + ':' + minute;
   }
+
+  function formatDuration(milliseconds: number): string {
+    const seconds = Math.ceil(milliseconds / 1000);
+    const minutes = Math.floor(seconds / 60);
+    return minutes ? `${minutes} min ${String(seconds % 60).padStart(2, '0')} s` : `${seconds} s`;
+  }
+
+  const timeFactors: readonly TimeFactor[] = [0, 1, 2, 5, 10, 60];
 </script>
 
 <section aria-label={title} class="session">
@@ -67,8 +75,17 @@
     <dl class="world">
       <div><dt>Spielzeit</dt><dd>{formatTime(view.gameMinutes)}</dd></div>
       <div><dt>Tick</dt><dd>{view.worldTick}</dd></div>
+      <div><dt>Bestätigter Zeitfaktor</dt><dd>{view.timeFactor}×</dd></div>
       <div><dt>Revision</dt><dd>{view.revision}</dd></div>
     </dl>
+    <div class="time-controls" role="group" aria-label="Simulationszeit steuern">
+      {#each timeFactors as factor (factor)}
+        <button aria-pressed={view.timeFactor === factor} disabled={pending || session.synchronizing}
+          onclick={() => command(() => client.setTimeFactor(factor))}>
+          {factor === 0 ? 'Pause' : `${factor}×`}
+        </button>
+      {/each}
+    </div>
     {#if session.synchronizing}
       <p role="status">Zustand wird neu synchronisiert.</p>
     {/if}
@@ -84,7 +101,8 @@
             </p>
             {#if controlled}<p>Bargeld · {controlled.cash}</p>{/if}
             {#if controlled?.travel}
-              <p>Unterwegs · {controlled.travel.locationId} · {controlled.travel.remainingTicks} Spielmin.</p>
+              <p>Unterwegs · {controlled.travel.locationId} · {formatDuration(controlled.travel.remainingMs)} simuliert
+                · {view.timeFactor ? formatDuration(controlled.travel.remainingMs / view.timeFactor) : 'pausiert'} real</p>
             {/if}
           </div>
           {#if controlled}

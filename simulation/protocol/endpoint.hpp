@@ -27,6 +27,7 @@ public:
     [[nodiscard]] Deliveries close(ConnectionId connection);
     [[nodiscard]] Deliveries receive(ConnectionId connection, std::string_view message);
     [[nodiscard]] Deliveries tick();
+    [[nodiscard]] Deliveries elapse(std::uint64_t real_microseconds);
 
 private:
     struct CachedCommand {

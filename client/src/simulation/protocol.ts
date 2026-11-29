@@ -1,11 +1,13 @@
 import Ajv from 'ajv';
-import serverSchema from '../../../protocol/server-v3.schema.json';
+import serverSchema from '../../../protocol/server-v4.schema.json';
 import type { WorldIdentity } from '../content/world-package';
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 export type Command =
   | { action: 'AcquireCharacter' | 'ReleaseCharacter'; characterId: string }
-  | { action: 'MoveTo'; characterId: string; locationId: string };
+  | { action: 'MoveTo'; characterId: string; locationId: string }
+  | { action: 'SetTimeFactor'; factor: TimeFactor };
+export type TimeFactor = 0 | 1 | 2 | 5 | 10 | 60;
 export type Request =
   | { type: 'Hello' | 'SnapshotRequest'; payload: Record<string, never> }
   | { type: 'RoutePreview'; payload: { characterId: string; locationId: string } }
@@ -23,20 +25,22 @@ export interface CharacterSummary {
   readonly occupied: boolean;
   readonly position: Position;
   readonly status: 'Idle' | 'Traveling' | 'AtLocation';
+  readonly travel: Travel | null;
 }
 
 export interface Route {
   readonly distanceMm: number;
-  readonly durationTicks: number;
+  readonly durationMs: number;
   readonly points: readonly Position[];
+  readonly pointProgressMm: readonly number[];
   readonly edgeIds: readonly string[];
 }
 
 export interface Travel {
-  readonly locationId: string;
-  readonly startTick: number;
+  readonly locationId: string | null;
+  readonly startTimeMs: number;
   readonly progressMm: number;
-  readonly remainingTicks: number;
+  readonly remainingMs: number;
   readonly route: Route;
 }
 
@@ -51,6 +55,9 @@ export interface ControlledCharacter {
 interface Projection {
   readonly revision: number;
   readonly gameMinutes: number;
+  readonly simulationTimeMs: number;
+  readonly gameTimeMs: number;
+  readonly timeFactor: TimeFactor;
   readonly characters: readonly CharacterSummary[];
   readonly controlled: ControlledCharacter | null;
 }

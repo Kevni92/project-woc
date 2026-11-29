@@ -117,9 +117,10 @@ void test_content() {
 
 void test_movement() {
     World world(native::read_package(native::default_package).definition);
-    check(walking_ticks(0) == 0 && walking_ticks(66666) == 1 && walking_ticks(66667) == 2
-        && walking_ticks(200000) == 3 && walking_ticks(200001) == 4, "ETA rounds once");
-    for (int i = 0; i < 958; ++i) static_cast<void>(world.advance());
+    check(walking_duration_ms(0) == 0 && walking_duration_ms(66666) == 60000
+        && walking_duration_ms(66667) == 60001 && walking_duration_ms(200000) == 180000
+        && walking_duration_ms(200001) == 180001, "ETA rounds once in simulated milliseconds");
+    for (int i = 0; i < 574800; ++i) static_cast<void>(world.advance());
     check(world.game_minutes() == 1438, "depart just before midnight");
     check(world.preview(0, "missing").error() == MoveRejection::location_not_found, "unknown place");
     const auto preview = world.preview(0, "workshop").value();
@@ -127,29 +128,94 @@ void test_movement() {
         "preview is read only");
     const auto departure = world.move_to(0, "workshop").value();
     check(departure.character == "resident-ada" && departure.location == "workshop"
-        && departure.tick == 958 && world.characters()[0].travel->route == preview, "start event follows state");
+        && departure.tick == 574800 && world.characters()[0].travel->route == preview, "start event follows state");
     check(world.move_to(0, "cafe").error() == MoveRejection::already_traveling, "no rerouting in MVP");
     const auto& ada = world.characters()[0];
     const auto& graph = world.definition().navigation;
     for (const auto distance : {66666, 133333, 200000}) {
-        const auto events = world.advance();
+        MovementEvents events;
+        for (int i = 0; i < 600; ++i) {
+            auto step = world.advance();
+            events.arrived.insert(events.arrived.end(), step.arrived.begin(), step.arrived.end());
+        }
         check(std::ranges::none_of(events.arrived, [](const auto& event) { return event.character == "resident-ada"; }),
             "no premature arrival");
-        check(ada.travel->traveled == distance && ada.position == graph.position_on(preview, distance), "tick progress");
+        check(ada.travel->traveled == distance && ada.position == graph.position_on(preview, distance), "60-second progress");
         if (distance == 66666) {
             check(graph.point(ada.position) == Position{-12000, 54666}, "multiple edges within first tick");
         }
     }
-    const auto arrived = world.advance().arrived;
+    MovementEvents arrivalSteps;
+    for (int i = 0; i < 393; ++i) {
+        auto step = world.advance();
+        arrivalSteps.arrived.insert(arrivalSteps.arrived.end(), step.arrived.begin(), step.arrived.end());
+    }
+    const auto& arrived = arrivalSteps.arrived;
+    const auto ada_arrival = std::ranges::find(arrived, std::string_view("resident-ada"), &EntityArrived::character);
     check(std::ranges::count(arrived, std::string_view("resident-ada"), &EntityArrived::character) == 1
-        && arrived.front().location == "workshop" && arrived.front().tick == 962, "single arrival event");
-    check(world.game_minutes() == 1442 && ada.status() == MovementStatus::at_location && !ada.travel
+        && ada_arrival != arrived.end() && ada_arrival->location == "workshop" && ada_arrival->tick == 576993,
+        "single arrival event");
+    check(world.game_minutes() == 1441 && ada.status() == MovementStatus::at_location && !ada.travel
         && ada.location == "workshop" && graph.point(ada.position) == Position{26000, 225000},
         "arrival at the exact access point after midnight");
     check(world.preview(0, "workshop")->length == 0
         && world.move_to(0, "workshop").error() == MoveRejection::already_at_location, "already at destination");
     check(std::ranges::none_of(world.advance().arrived, [](const auto& event) { return event.character == "resident-ada"; })
         && ada.cash == 100, "arrival does not repeat or pay");
+}
+
+void test_realtime_clock_and_400m_trip() {
+    SimulationHost clock(native::read_package(native::default_package).definition);
+    const auto session = clock.connect();
+    check(clock.advance_real_time(60'000'000).arrived.empty()
+        && clock.view(session).simulation_time_ms == 60'000, "60 real seconds yield 60 simulated seconds at 1x");
+    check(clock.set_time_factor(session, 10).has_value(), "accept 10x factor");
+    static_cast<void>(clock.advance_real_time(60'000'000));
+    check(clock.view(session).simulation_time_ms == 660'000, "60 real seconds yield 600 simulated seconds at 10x");
+    check(!clock.set_time_factor(session, 3) && clock.time_factor() == 10, "reject unsupported factor without changing it");
+    check(clock.set_time_factor(session, 0).has_value(), "accept pause");
+    static_cast<void>(clock.advance_real_time(60'000'000));
+    check(clock.view(session).simulation_time_ms == 660'000, "paused real time is not accumulated");
+    check(clock.set_time_factor(session, 1).has_value(), "resume without a time jump");
+    static_cast<void>(clock.advance_real_time(60'000'000));
+    check(clock.view(session).simulation_time_ms == 720'000, "resumed time begins at the same instant");
+
+    const auto travel_at_factor = [](unsigned factor, std::uint64_t real_duration_us) {
+        Navigation navigation({{"start", {0, 0}}, {"destination", {400000, 0}}},
+            {{"four-hundred-meters", 0, 1, 400000, {{0, 0}, {400000, 0}}}});
+        WorldDefinition definition{"clock-test", 2, std::move(navigation), 0, {{"destination", 1}},
+            {{{.node = 0}, {.node = 0}, {.node = 0}}}, {0, 1}};
+        SimulationHost host(std::move(definition));
+        const auto client = host.connect();
+        check(host.execute(client, CommandKind::acquire, "resident-ada").has_value(), "acquire test traveler");
+        check(host.execute(client, CommandKind::move_to, "resident-ada", "destination")->has_value(),
+            "start 400m trip");
+        check(host.view(client).controlled->travel->route.length == 400000
+            && walking_duration_ms(400000) == 360000, "400m walk lasts six simulated minutes");
+        check(host.set_time_factor(client, factor).has_value(), "set test travel factor");
+        const auto before_arrival_us = factor == 60 ? real_duration_us - 10'000 : real_duration_us - 100'000;
+        auto events = host.advance_real_time(before_arrival_us);
+        check(events.arrived.empty() && host.view(client).controlled->travel.has_value(), "no early 400m arrival");
+        events = host.advance_real_time(real_duration_us - before_arrival_us);
+        check(std::ranges::count(events.arrived, std::string_view("resident-ada"), &EntityArrived::character) == 1,
+            "400m trip arrives once at the fixed-step boundary");
+        check(host.view(client).controlled->travel == std::nullopt, "arrival clears the trip");
+        const auto later = host.advance_real_time(1'000'000).arrived;
+        check(std::ranges::none_of(later, [](const auto& event) { return event.character == "resident-ada"; }),
+            "arrival event does not repeat");
+    };
+    travel_at_factor(1, 360'000'000);
+    travel_at_factor(60, 6'000'000);
+
+    SimulationHost remainder(native::read_package(native::default_package).definition);
+    const auto remainder_session = remainder.connect();
+    static_cast<void>(remainder.advance_real_time(50'000));
+    check(remainder.view(remainder_session).tick == 0, "subtick real-time remainder retained");
+    check(remainder.set_time_factor(remainder_session, 60).has_value(), "switch factor with retained remainder");
+    static_cast<void>(remainder.advance_real_time(50'000));
+    check(remainder.view(remainder_session).tick == 30
+        && remainder.view(remainder_session).simulation_time_ms == 3'000,
+        "factor change applies only to elapsed time after the change and retains the old remainder");
 }
 
 void test_simulation() {
@@ -167,21 +233,23 @@ void test_simulation() {
     check(host.execute(left, move_to, "resident-ada", "workshop")->has_value(), "Ada departs");
     check(host.execute(right, move_to, "resident-ben", "market")->has_value(), "Ben departs independently");
     const auto events = host.advance();
+    const auto ambient = host.view(left).characters[2];
     check(events.started.size() == 1 && events.started[0].character == "ambient-01"
-        && host.view(left).characters[2].position == Position{70666, 4000}, "ambient uses shared movement");
+        && ambient.status == MovementStatus::traveling && ambient.travel && ambient.travel->traveled == 111,
+        "ambient uses shared movement");
     check(host.execute(left, release, "resident-ada").has_value(), "release in transit");
     check(host.execute(right, acquire, "resident-ada").has_value(), "atomic switch in transit");
     auto view = host.view(right);
     check(!view.characters[1].occupied && view.characters[1].status == MovementStatus::traveling,
         "switch frees Ben and his journey continues");
-    check(view.controlled->cash == 100 && view.controlled->travel->traveled == 66666, "takeover retains travel and money");
+    check(view.controlled->cash == 100 && view.controlled->travel->traveled == 111, "takeover retains travel and money");
     host.disconnect(right);
-    static_cast<void>(host.advance());
+    static_cast<void>(host.advance_real_time(120'000'000));
     const auto reconnect = host.connect();
     check(reconnect != right && !host.view(reconnect).controlled, "new session receives no private state");
     check(host.execute(reconnect, acquire, "resident-ada").has_value(), "disconnect frees lease");
     view = host.view(reconnect);
-    check(view.tick == 2 && view.game_minutes == 482 && view.controlled->travel->traveled == 133333,
+    check(view.tick == 1201 && view.game_minutes == 482 && view.controlled->travel->traveled == 133444,
         "travel and world time progress with no controller");
     check(view.characters[1].status == MovementStatus::at_location, "Ben arrives while unclaimed");
     check(host.execute(reconnect, acquire, "resident-ada").has_value(), "redundant acquire succeeds");
@@ -200,22 +268,27 @@ void test_protocol() {
 
     const auto invalid = endpoint.receive(1, "{invalid");
     check(content(invalid.at(0))["payload"]["code"] == "INVALID_MESSAGE", "bad JSON");
-    const auto incompatible = content(receive(request(1, "Hello", "old")).at(0));
-    check(incompatible["protocolVersion"] == 1 && incompatible["payload"]["code"] == "UNSUPPORTED_VERSION",
+    const auto incompatible = content(receive(request(3, "Hello", "old")).at(0));
+    check(incompatible["protocolVersion"] == 3 && incompatible["payload"]["code"] == "UNSUPPORTED_VERSION",
         "old client can read its version rejection");
-    check(content(receive(request(3, "SnapshotRequest", "first")).at(0))["payload"]["code"] == "HELLO_REQUIRED",
+    check(content(receive(request(4, "SnapshotRequest", "first")).at(0))["payload"]["code"] == "HELLO_REQUIRED",
         "handshake required");
 
-    const auto hello = receive(request(3, "Hello", "hello"));
+    const auto hello = receive(request(4, "Hello", "hello"));
+    const auto capabilities = content(hello[0])["payload"]["capabilities"];
     check(hello.size() == 2 && content(hello[0])["type"] == "Welcome"
         && content(hello[0])["payload"]["worldSchemaVersion"] == 2
         && content(hello[0])["payload"]["worldRevision"] == 1
         && content(hello[0])["payload"]["semanticHash"] == loaded.semantic_hash
+        && std::ranges::any_of(capabilities, [](const auto& value) { return value == "DebugTimeControl"; })
         && content(hello[1])["type"] == "Snapshot", "welcome and initial snapshot");
+    check(content(hello[1])["payload"]["simulationTimeMs"] == 0
+        && content(hello[1])["payload"]["gameTimeMs"] == 28'800'000
+        && content(hello[1])["payload"]["timeFactor"] == 1, "snapshot carries authoritative clock state");
     check(!content(hello[1]).contains("requestId") && content(hello[1])["streamSeq"] == 5,
         "initial snapshot has sequence but no correlation ID");
 
-    auto acquire = request(3, "Command", "acquire", {{"action", "AcquireCharacter"}, {"characterId", "resident-ada"}});
+    auto acquire = request(4, "Command", "acquire", {{"action", "AcquireCharacter"}, {"characterId", "resident-ada"}});
     acquire["sessionId"] = "session-42";
     check(content(receive(acquire).at(0))["payload"]["code"] == "INVALID_MESSAGE", "reject forged session");
     acquire.erase("sessionId");
@@ -223,13 +296,15 @@ void test_protocol() {
     check(control.size() == 2 && content(control[1])["payload"]["baseRevision"] == 0, "acquire delta");
 
     auto booking = json{{"characterId", "resident-ada"}, {"locationId", "workshop"}};
-    const auto preview = receive(request(3, "RoutePreview", "preview", booking));
+    const auto preview = receive(request(4, "RoutePreview", "preview", booking));
+    check(content(preview[0])["payload"]["route"]["durationMs"] == 219267,
+        "route preview reports exact simulated milliseconds");
     check(preview.size() == 1 && content(preview[0])["payload"]["positionRevision"] == 0, "read-only preview");
     booking["action"] = "MoveTo";
-    auto action = request(3, "Command", "action", booking);
-    action["payload"]["durationTicks"] = 0;
+    auto action = request(4, "Command", "action", booking);
+    action["payload"]["durationMs"] = 0;
     check(content(receive(action).at(0))["payload"]["code"] == "INVALID_MESSAGE", "reject client time");
-    action["payload"].erase("durationTicks");
+    action["payload"].erase("durationMs");
     const auto departure = receive(action);
     check(departure.size() == 2 && content(departure[1])["payload"]["controlled"]["travel"]["route"]
         == content(preview[0])["payload"]["route"], "authoritative departure matches fresh preview");
@@ -245,7 +320,23 @@ void test_protocol() {
     const auto payload = update["payload"];
     check(update["type"] == "Delta" && update["worldTick"] == 1, "tick delta");
     check(payload["characters"].size() == 2 && payload["controlled"]["cash"] == 100
-        && payload["controlled"]["travel"]["remainingTicks"] == 3, "delta updates changed public and private data");
+        && payload["controlled"]["travel"]["remainingMs"] == 219167
+        && payload["characters"][0]["travel"]["progressMm"] == 111,
+        "delta updates public routes and private travel time");
+
+    const auto set_speed = [&](const char* id, int factor) {
+        return receive(request(4, "Command", id, {{"action", "SetTimeFactor"}, {"factor", factor}}));
+    };
+    const auto changed_factor = set_speed("speed-10", 10);
+    check(changed_factor.size() == 2 && content(changed_factor[0])["payload"]["accepted"]
+        && content(changed_factor[1])["payload"]["timeFactor"] == 10, "time-factor command confirms host state");
+    const auto invalid_factor = set_speed("speed-invalid", 3);
+    check(invalid_factor.size() == 1 && content(invalid_factor[0])["payload"]["accepted"] == false
+        && content(invalid_factor[0])["payload"]["code"] == "INVALID_TIME_FACTOR",
+        "host rejects arbitrary time factors");
+    const auto confirmed = receive(request(4, "SnapshotRequest", "confirmed-factor"));
+    check(content(confirmed[0])["payload"]["timeFactor"] == 10,
+        "rejected factor leaves the confirmed world setting untouched");
 }
 
 }
@@ -254,6 +345,7 @@ int main() {
     test_routing();
     test_content();
     test_movement();
+    test_realtime_clock_and_400m_trip();
     test_simulation();
     test_protocol();
 }

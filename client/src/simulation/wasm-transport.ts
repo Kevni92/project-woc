@@ -1,6 +1,6 @@
 import type { Transport, TransportFactory, TransportListener } from './transport';
 import type { WorldInit } from '../content/world-package';
-import type { WorkerAttach, WorkerRequest, WorkerResponse, WorkerStart } from './wasm-channel';
+import type { WorkerAdvance, WorkerAttach, WorkerRequest, WorkerResponse, WorkerStart } from './wasm-channel';
 
 type FailureListener = (error: Error) => void;
 type AttachPort = (port: MessagePort, onFailure: FailureListener) => () => void;
@@ -99,6 +99,7 @@ function createWasmHost(world: WorldInit, clock: WorkerStart['clock']) {
   return {
     factory: () => new WasmTransport(attach),
     tick: () => worker?.postMessage({ type: 'tick' }),
+    elapse: (microseconds: number) => worker?.postMessage({ type: 'elapse', microseconds } satisfies WorkerAdvance),
   };
 }
 
@@ -106,6 +107,8 @@ export function createWasmTransportFactory(world: WorldInit): TransportFactory {
   return createWasmHost(world, 'realtime').factory;
 }
 
-export function createManualWasmHost(world: WorldInit): { factory: TransportFactory; tick: () => void } {
+export function createManualWasmHost(world: WorldInit): {
+  factory: TransportFactory; tick: () => void; elapse: (microseconds: number) => void;
+} {
   return createWasmHost(world, 'manual');
 }

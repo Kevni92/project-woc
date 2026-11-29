@@ -50,7 +50,7 @@ test('captures Breakwater at both palettes, at rotated LODs and on a touch viewp
     await page.getByRole('button', { name: 'Trennen', exact: true }).click();
     const connect = page.getByRole('button', { name: 'Verbinden', exact: true });
     await expect(connect).toBeVisible();
-    for (let minute = 0; minute < 13 * 60; minute++) server.tick();
+    server.elapse(46_800_000_000);
     await connect.click();
     await expect(page.getByText('21:00', { exact: true })).toBeVisible();
     await capture('05-quay-near-night');

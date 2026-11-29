@@ -25,6 +25,8 @@ int run(woc::protocol::Endpoint& endpoint) {
                 deliveries = endpoint.receive(connection, message.dump());
             } else if (operation == "tick") {
                 deliveries = endpoint.tick();
+            } else if (operation == "elapse") {
+                deliveries = endpoint.elapse(event.at("microseconds").get<std::uint64_t>());
             } else {
                 std::cerr << "Unknown operation: " << operation << '\n';
                 return 1;

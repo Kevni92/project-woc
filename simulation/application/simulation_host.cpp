@@ -82,14 +82,27 @@ std::expected<RoutePreview, Rejection> SimulationHost::preview(
     return RoutePreview{world_.characters()[*index].position_revision, std::move(*route)};
 }
 
+std::expected<void, Rejection> SimulationHost::set_time_factor(SessionId session, unsigned factor) {
+    if (!sessions_.contains(session)) return std::unexpected(Rejection::not_controller);
+    if (std::ranges::find(allowed_time_factors, factor) == allowed_time_factors.end()) {
+        return std::unexpected(Rejection::invalid_time_factor);
+    }
+    if (time_factor_ != factor) {
+        time_factor_ = factor;
+        ++revision_;
+    }
+    return {};
+}
+
 View SimulationHost::view(SessionId session) const {
-    View result{revision_, world_.tick(), world_.game_minutes(), {}, std::nullopt};
+    View result{revision_, world_.tick(), world_.simulation_time_ms(), world_.game_time_ms(),
+        world_.game_minutes(), time_factor_, {}, std::nullopt};
     const auto& characters = world_.characters();
     for (std::size_t i = 0; i < characters.size(); ++i) {
         const auto& character = characters[i];
         result.characters[i] = {
             character.id, character.name, character.eligible, controllers_[i].has_value(),
-            definition().navigation.point(character.position), character.status(),
+            definition().navigation.point(character.position), character.status(), character.travel,
         };
     }
     if (const auto controlled = sessions_.at(session)) {
@@ -104,6 +117,20 @@ View SimulationHost::view(SessionId session) const {
 MovementEvents SimulationHost::advance() {
     auto events = world_.advance();
     ++revision_;
+    return events;
+}
+
+MovementEvents SimulationHost::advance_real_time(std::uint64_t elapsed_microseconds) {
+    if (time_factor_ == 0 || elapsed_microseconds == 0) return {};
+    accumulated_simulation_microseconds_ += elapsed_microseconds * time_factor_;
+    constexpr auto quantum_microseconds = World::tick_duration_ms * 1000;
+    MovementEvents events;
+    while (accumulated_simulation_microseconds_ >= quantum_microseconds) {
+        accumulated_simulation_microseconds_ -= quantum_microseconds;
+        auto step = advance();
+        events.started.insert(events.started.end(), step.started.begin(), step.started.end());
+        events.arrived.insert(events.arrived.end(), step.arrived.begin(), step.arrived.end());
+    }
     return events;
 }
 

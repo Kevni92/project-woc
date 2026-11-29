@@ -23,8 +23,13 @@ for (const mode of ['wasm', 'ws'] as const) {
       await page.getByRole('button', { name: 'Übernehmen' }).click();
       await expect(map.getByRole('button', { name: 'Ada', exact: true })).toHaveClass(/owned/);
       await page.keyboard.press('Escape');
+      await page.getByRole('link', { name: 'Debugger' }).click();
+      const speedControls = page.getByRole('group', { name: 'Simulationszeit steuern' });
+      await speedControls.getByRole('button', { name: '60×' }).click();
+      await expect(speedControls.getByRole('button', { name: '60×' })).toHaveAttribute('aria-pressed', 'true');
+      await page.getByRole('link', { name: 'Zur Stadtkarte' }).click();
       await map.getByRole('button', { name: 'Shore Lookout' }).click();
-      await expect(page.getByText('68 m · 2 Spielmin.')).toBeVisible();
+      await expect(page.getByText('68 m · 1 min 02 s simuliert · 2 s real')).toBeVisible();
       await page.getByRole('button', { name: 'Zu Fuß gehen' }).click();
       await expect(page.getByText('Angekommen · Shore Lookout')).toBeVisible();
     } finally {

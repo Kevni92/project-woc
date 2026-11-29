@@ -2,6 +2,7 @@
 #include "content/world_package.hpp"
 
 #include <emscripten/emscripten.h>
+#include <cmath>
 #include <nlohmann/json.hpp>
 
 namespace {
@@ -66,6 +67,14 @@ EMSCRIPTEN_KEEPALIVE void woc_receive(ConnectionId connection, const char* input
 
 EMSCRIPTEN_KEEPALIVE void woc_tick() {
     store(endpoint ? endpoint->tick() : Deliveries{});
+}
+
+EMSCRIPTEN_KEEPALIVE void woc_elapse(double real_microseconds) {
+    if (!endpoint || !std::isfinite(real_microseconds) || real_microseconds <= 0) {
+        store({});
+        return;
+    }
+    store(endpoint->elapse(static_cast<std::uint64_t>(real_microseconds)));
 }
 
 EMSCRIPTEN_KEEPALIVE const char* woc_output_data() {

@@ -15,7 +15,10 @@ for (const mode of modes) {
     const server = mode === 'ws' ? await startServer(true) : null;
     try {
       await startHarness(page, mode, server?.url ?? '');
-      const received = await compareTranscript(page, fixture('dual-runtime'), 'breakwater', server?.tick);
+      const received = await compareTranscript(page, fixture('dual-runtime'), 'breakwater', server ? (frame => {
+        if (frame.op === 'tick') server.tick();
+        else server.elapse(frame.microseconds);
+      }) : undefined);
 
       const request = (id: string) => received.find(({ message }) => message.requestId === id)?.message;
       expect(request('incompatible')).toMatchObject({ type: 'Error', payload: { code: 'UNSUPPORTED_VERSION' } });
@@ -32,12 +35,12 @@ for (const mode of modes) {
       expect(request('hello-c')).toMatchObject({ payload: { sessionId: 'session-3' } });
       expect(request('hello-d')).toMatchObject({ payload: { sessionId: 'session-4' } });
       expect(request('preview-a')).toMatchObject({
-        type: 'RoutePreviewResult', payload: { positionRevision: 0, route: { durationTicks: 4, distanceMm: 243629 } },
+        type: 'RoutePreviewResult', payload: { positionRevision: 0, route: { durationMs: 219267, distanceMm: 243629 } },
       });
       expect(request('private-preview')).toMatchObject({ payload: { accepted: false, code: 'NOT_CONTROLLER' } });
       expect(request('unknown-place')).toMatchObject({ payload: { accepted: false, code: 'LOCATION_NOT_FOUND' } });
       expect(request('final-b')).toMatchObject({ payload: {
-        controlled: { travel: { locationId: 'workshop', progressMm: 133333, remainingTicks: 2 } },
+        controlled: { travel: { locationId: 'workshop', progressMm: 133333, remainingMs: 99267 } },
       } });
       expect(request('final-c')).toMatchObject({ payload: { controlled: { travel: null, locationId: 'market' } } });
       expect(request('final-d')).toMatchObject({ payload: { controlled: { travel: null, locationId: 'workshop' } } });
@@ -48,15 +51,17 @@ for (const mode of modes) {
         ['final-d', 'resident-ada', 100, 4],
       ] as const) {
         const message = request(id);
+        const simSeconds = tick === 2 ? 120 : 240;
         expect(message).toMatchObject({
-          type: 'Snapshot', worldTick: tick,
-          payload: { gameMinutes: 480 + tick, controlled: { id: character, cash } },
+          type: 'Snapshot', worldTick: tick * 600,
+          payload: { gameMinutes: 480 + simSeconds / 60, simulationTimeMs: simSeconds * 1000,
+            timeFactor: 1, controlled: { id: character, cash } },
         });
         if (message?.type !== 'Snapshot') throw new Error('Missing final snapshot');
         const summary = message.payload.characters.find(row => row.id === character);
         if (id === 'final-c') expect(summary?.position).toEqual({ x: 89, z: -28 });
         if (id === 'final-d') expect(summary?.position).toEqual({ x: 26, z: 225 });
-        expect(message.payload.characters.every(row => !Object.hasOwn(row, 'cash') && !Object.hasOwn(row, 'travel'))).toBe(true);
+        expect(message.payload.characters.every(row => !Object.hasOwn(row, 'cash'))).toBe(true);
       }
     } finally {
       await server?.stop();
@@ -67,16 +72,21 @@ for (const mode of modes) {
     const server = mode === 'ws' ? await startServer(true, 'cove') : null;
     try {
       await startHarness(page, mode, server?.url ?? '', 'cove');
-      const received = await compareTranscript(page, fixture('cove-runtime'), 'cove', server?.tick);
+      const received = await compareTranscript(page, fixture('cove-runtime'), 'cove', server ? (frame => {
+        if (frame.op === 'tick') server.tick();
+        else server.elapse(frame.microseconds);
+      }) : undefined);
       const request = (id: string) => received.find(({ message }) => message.requestId === id)?.message;
       expect(request('hello-a')).toMatchObject({ payload: { worldId: 'cove', worldRevision: 1 } });
       expect(request('contended')).toMatchObject({ payload: { accepted: false, code: 'CHARACTER_BUSY' } });
-      expect(request('preview-a')).toMatchObject({ payload: { route: { distanceMm: 68000, durationTicks: 2 } } });
-      expect(request('final-a')).toMatchObject({ worldTick: 2, payload: {
-        controlled: { locationId: 'shore-lookout', travel: null },
-        characters: expect.arrayContaining([{ id: 'resident-ada', position: { x: 32, z: 65 },
-          eligible: true, name: 'Ada', occupied: true, status: 'AtLocation' }]),
-      } });
+      expect(request('preview-a')).toMatchObject({ payload: { route: { distanceMm: 68000, durationMs: 61200 } } });
+      const finalA = request('final-a');
+      expect(finalA).toMatchObject({ worldTick: 1200,
+        payload: { controlled: { locationId: 'shore-lookout', travel: null } } });
+      if (finalA?.type !== 'Snapshot') throw new Error('Missing final Cove snapshot');
+      expect(finalA.payload.characters.find(row => row.id === 'resident-ada')).toMatchObject({
+        position: { x: 32, z: 65 }, eligible: true, name: 'Ada', occupied: true, status: 'AtLocation', travel: null,
+      });
       expect(request('final-b')).toMatchObject({ payload: { controlled: { id: 'resident-ben', cash: 200 } } });
     } finally {
       await server?.stop();
@@ -93,12 +103,12 @@ for (const mode of modes) {
         await harness.simulateGap();
       });
       if (server) {
-        server.tick();
+        server.elapse(60_000_000);
       } else {
         await page.evaluate(async () => {
           const modulePath = '/tests/contract-harness.ts';
           const harness: typeof import('./contract-harness') = await import(modulePath);
-          await harness.apply({ op: 'tick' });
+          await harness.apply({ op: 'elapse', microseconds: 60_000_000 });
         });
       }
       await expect.poll(() => page.evaluate(async () => {
@@ -109,8 +119,8 @@ for (const mode of modes) {
         snapshotRequests: 1,
         state: {
           status: 'connected', synchronizing: false,
-          view: { revision: 3, controlled: {
-            id: 'resident-ada', cash: 100, travel: { locationId: 'workshop', progressMm: 66666, remainingTicks: 3 },
+          view: { revision: 602, worldTick: 600, controlled: {
+            id: 'resident-ada', cash: 100, travel: { locationId: 'workshop', progressMm: 66666, remainingMs: 159267 },
           } },
         },
       });
@@ -140,6 +150,18 @@ for (const mode of modes) {
       await expect(right.getByText('Verbunden · session-2')).toBeVisible();
       expect(page.workers().some(worker => worker.url().includes('wasm.worker'))).toBe(mode === 'wasm');
 
+      const clockControls = left.getByRole('group', { name: 'Simulationszeit steuern' });
+      await clockControls.getByRole('button', { name: '10×' }).click();
+      await expect(clockControls.getByRole('button', { name: '10×' })).toHaveAttribute('aria-pressed', 'true');
+      await clockControls.getByRole('button', { name: 'Pause' }).click();
+      await expect(clockControls.getByRole('button', { name: 'Pause' })).toHaveAttribute('aria-pressed', 'true');
+      const displayedTick = left.locator('.world div').filter({ hasText: 'Tick' }).locator('dd');
+      const pausedTick = await displayedTick.textContent();
+      await page.waitForTimeout(1200);
+      await expect(displayedTick).toHaveText(pausedTick ?? '');
+      await clockControls.getByRole('button', { name: '1×' }).click();
+      await expect(clockControls.getByRole('button', { name: '1×' })).toHaveAttribute('aria-pressed', 'true');
+
       await adaLeft.getByRole('button', { name: 'Übernehmen' }).click();
       await expect(adaRight.getByText('Belegt')).toBeVisible();
       await adaRight.getByRole('button', { name: 'Übernehmen' }).click();
@@ -151,7 +173,7 @@ for (const mode of modes) {
       await expect(adaRight.getByText('0 m / 0 m')).toHaveCount(0);
       await expect(adaRight.getByText('Bargeld')).toHaveCount(0);
       await expect(left.getByRole('listitem').filter({ hasText: 'Passant' }).getByRole('button')).toHaveCount(0);
-      await expect(left.getByText(/Tag 1, 08:0[1-9]/)).toBeVisible();
+      await expect(left.getByText(/Tag 1, 08:00/)).toBeVisible();
 
       await adaLeft.getByRole('button', { name: 'Freigeben' }).click();
       await expect(adaRight.getByText('Frei')).toBeVisible();

@@ -5,11 +5,14 @@ export function fromSnapshot(message: Extract<ServerMessage, { type: 'Snapshot' 
 }
 
 export function applyDelta(view: View, message: Extract<ServerMessage, { type: 'Delta' }>): View {
-  const { characters, controlled, revision, gameMinutes } = message.payload;
+  const { characters, controlled, revision, gameMinutes, simulationTimeMs, gameTimeMs, timeFactor } = message.payload;
   const updates = new Map(characters.map(character => [character.id, character]));
   return {
     revision,
     gameMinutes,
+    simulationTimeMs,
+    gameTimeMs,
+    timeFactor,
     worldTick: message.worldTick,
     snapshotSequence: view.snapshotSequence,
     controlled,

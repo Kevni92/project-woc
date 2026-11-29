@@ -34,6 +34,8 @@
   .status, dt, .characters p { color: var(--muted); font-size: .875rem; }
   .world { display: flex; flex-wrap: wrap; gap: 1.5rem; padding-block: .85rem; margin-top: 1rem; border-block: 1px solid var(--border); }
   .world dd { font-variant-numeric: tabular-nums; }
+  .time-controls { display: flex; flex-wrap: wrap; gap: .35rem; margin-block: .75rem; }
+  .time-controls button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
   .characters { list-style: none; padding: 0; margin: 0; }
   .characters li { padding-block: .85rem; border-bottom: 1px solid var(--border); }
   .actions { display: flex; flex-wrap: wrap; gap: .4rem; }

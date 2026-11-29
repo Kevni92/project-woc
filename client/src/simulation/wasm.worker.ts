@@ -2,10 +2,9 @@ import createWoc from '../generated/woc.mjs';
 import type { WocModule } from '../generated/woc.mjs';
 import wasmUrl from '../generated/woc.wasm?url';
 import type { WorldInit } from '../content/world-package';
-import type { WorkerAttach, WorkerRequest, WorkerResponse, WorkerStart } from './wasm-channel';
+import type { WorkerAdvance, WorkerAttach, WorkerRequest, WorkerResponse, WorkerStart } from './wasm-channel';
 
 const worker = self as DedicatedWorkerGlobalScope;
-type Tick = { type: 'tick' };
 type Delivery = { connection: number; message: string };
 const ports = new Map<number, MessagePort>();
 const encoder = new TextEncoder();
@@ -15,6 +14,8 @@ let initializing: Promise<WocModule> | null = null;
 let timer: ReturnType<typeof setInterval> | undefined;
 let failed = false;
 let clock: WorkerStart['clock'];
+let lastClockMs = 0;
+let fractionalMicroseconds = 0;
 
 function fail(code = 'WORKER_FAILED'): void {
   if (failed) return;
@@ -33,6 +34,19 @@ function deliver(runtime: WocModule): void {
   const deliveries = JSON.parse(output(runtime)) as Delivery[];
   for (const { connection, message } of deliveries) {
     ports.get(connection)?.postMessage({ type: 'message', wire: message } satisfies WorkerResponse);
+  }
+}
+
+function elapseRealtime(runtime: WocModule): void {
+  const now = performance.now();
+  if (!lastClockMs) lastClockMs = now;
+  const elapsed = (now - lastClockMs) * 1000 + fractionalMicroseconds;
+  lastClockMs = now;
+  const wholeMicroseconds = Math.floor(elapsed);
+  fractionalMicroseconds = elapsed - wholeMicroseconds;
+  if (wholeMicroseconds > 0) {
+    runtime._woc_elapse(wholeMicroseconds);
+    deliver(runtime);
   }
 }
 
@@ -81,7 +95,10 @@ function attach(runtime: WocModule, port: MessagePort): void {
   port.onmessage = (event: MessageEvent<WorkerRequest>) => {
     try {
       if (event.data.type === 'close') close();
-      else receive(runtime, connection, event.data.wire);
+      else {
+        if (clock === 'realtime') elapseRealtime(runtime);
+        receive(runtime, connection, event.data.wire);
+      }
     } catch {
       fail();
     }
@@ -92,21 +109,21 @@ function attach(runtime: WocModule, port: MessagePort): void {
   port.postMessage({ type: 'ready' } satisfies WorkerResponse);
 }
 
-worker.onmessage = (event: MessageEvent<WorkerStart | WorkerAttach | Tick>) => {
+worker.onmessage = (event: MessageEvent<WorkerStart | WorkerAttach | WorkerAdvance>) => {
   const request = event.data;
   if (request.type === 'start' && !initializing) {
     clock = request.clock;
     initializing = createWoc({ locateFile: () => wasmUrl }).then(runtime => initializeWorld(runtime, request.world));
     void initializing.then(runtime => {
       if (request.clock === 'realtime') {
+        lastClockMs = performance.now();
         timer = setInterval(() => {
           try {
-            runtime._woc_tick();
-            deliver(runtime);
+            elapseRealtime(runtime);
           } catch {
             fail();
           }
-        }, 1000);
+        }, 25);
       }
     }).catch(error => {
       const code = error instanceof Error && error.message.startsWith('WORLD_INIT_FAILED:') ? error.message : undefined;
@@ -114,9 +131,10 @@ worker.onmessage = (event: MessageEvent<WorkerStart | WorkerAttach | Tick>) => {
     });
   } else if (request.type === 'attach' && initializing) {
     void initializing.then(runtime => attach(runtime, request.port), () => request.port.close()).catch(() => fail());
-  } else if (request.type === 'tick' && clock === 'manual' && initializing) {
+  } else if ((request.type === 'tick' || request.type === 'elapse') && clock === 'manual' && initializing) {
     void initializing.then(runtime => {
-      runtime._woc_tick();
+      if (request.type === 'tick') runtime._woc_tick();
+      else runtime._woc_elapse(request.microseconds);
       deliver(runtime);
     }, () => {}).catch(() => fail());
   }

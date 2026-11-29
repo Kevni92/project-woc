@@ -7,6 +7,7 @@ export interface WocModule {
   _woc_close(connection: number): void;
   _woc_receive(connection: number, address: number, length: number): void;
   _woc_tick(): void;
+  _woc_elapse(microseconds: number): void;
   _woc_output_data(): number;
   _woc_output_size(): number;
 }

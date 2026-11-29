@@ -1,6 +1,6 @@
 import type { WorldIdentity } from '../content/world-package';
 import { decodeServer, PROTOCOL_VERSION } from './protocol';
-import type { Command, CommandResult, Request, RoutePreviewResult, ServerMessage, View } from './protocol';
+import type { Command, CommandResult, Request, RoutePreviewResult, ServerMessage, TimeFactor, View } from './protocol';
 import type { Transport, TransportFactory } from './transport';
 import { applyDelta, fromSnapshot } from './view-store';
 
@@ -103,6 +103,10 @@ export class SimulationClient {
     return this.sendCommand({ action: 'MoveTo', characterId, locationId });
   }
 
+  setTimeFactor(factor: TimeFactor): Promise<CommandResult> {
+    return this.sendCommand({ action: 'SetTimeFactor', factor });
+  }
+
   async previewRoute(characterId: string, locationId: string): Promise<RoutePreviewResult> {
     const reply = await this.exchange({ type: 'RoutePreview', payload: { characterId, locationId } }, 'RoutePreviewResult');
     return reply.payload;
@@ -184,6 +188,10 @@ export class SimulationClient {
           }
           if (!capabilities.includes('FootTravel')) {
             this.stop(new Error('MISSING_FOOT_TRAVEL'));
+            return;
+          }
+          if (!capabilities.includes('DebugTimeControl')) {
+            this.stop(new Error('MISSING_DEBUG_TIME_CONTROL'));
             return;
           }
           this.publish({ ...this.state, sessionId: message.payload.sessionId });

@@ -1,4 +1,4 @@
-import type { CharacterSummary } from '../simulation/protocol';
+import type { CharacterSummary, Travel } from '../simulation/protocol';
 import type { ClientState } from '../simulation/simulation-client';
 import type { Point } from '../render/city-data';
 
@@ -9,6 +9,7 @@ export interface CharacterMarker {
   readonly name: string;
   readonly kind: MarkerKind;
   readonly position: Point;
+  readonly travel: Travel | null;
 }
 
 function markerKind(character: CharacterSummary, controlledId?: string): MarkerKind {
@@ -28,10 +29,13 @@ export function projectMap(session?: ClientState, pending = false) {
     name: character.name,
     kind: markerKind(character, controlled?.id),
     position: [character.position.x, character.position.z],
+    travel: character.travel,
   }));
   return {
     markers,
     gameMinutes: view?.gameMinutes,
+    simulationTimeMs: view?.simulationTimeMs,
+    timeFactor: view?.timeFactor,
     controlled: markers.find(marker => marker.kind === 'owned'),
     cash: controlled?.cash,
     travel: controlled?.travel,

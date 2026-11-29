@@ -6,7 +6,7 @@
   import { pinPosition, type MarkerLayout } from '../render/map-anchors';
   import type { MapFrame } from '../render/map-renderer';
   import type { Point } from '../render/city-data';
-  import type { Route } from '../simulation/protocol';
+  import type { Route, TimeFactor } from '../simulation/protocol';
   import type { CharacterMarker } from './map-projection';
   import MapPopover from './MapPopover.svelte';
   import './map.css';
@@ -15,6 +15,8 @@
     world: WorldPackage;
     markers: readonly CharacterMarker[];
     gameMinutes?: number;
+    simulationTimeMs?: number;
+    timeFactor?: TimeFactor;
     route?: Route;
     selection?: { kind: 'location' | 'building' | 'character'; id: string };
     focusPoint?: Point;
@@ -22,7 +24,7 @@
     details?: Snippet;
   }
 
-  let { world, markers, gameMinutes, route, selection, focusPoint, onselect, details }: Props = $props();
+  let { world, markers, gameMinutes, simulationTimeMs, timeFactor, route, selection, focusPoint, onselect, details }: Props = $props();
   const city = $derived(world.city);
   let canvas: HTMLCanvasElement;
   let surface: HTMLElement;
@@ -57,6 +59,8 @@
     const minutes = gameMinutes ?? 480;
     renderer?.setTime(minutes);
   });
+
+  $effect(() => renderer?.setSimulationClock(simulationTimeMs ?? 0, timeFactor ?? 0));
 
   $effect(() => renderer?.setRoute(route));
 

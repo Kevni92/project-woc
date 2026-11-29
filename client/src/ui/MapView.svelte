@@ -48,6 +48,16 @@
   const districtName = (id: string) => city.districts.find(district => district.id === id)?.name;
   const meters = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 
+  function formatDuration(milliseconds: number): string {
+    const seconds = Math.ceil(milliseconds / 1000);
+    const minutes = Math.floor(seconds / 60);
+    return minutes ? `${minutes} min ${String(seconds % 60).padStart(2, '0')} s` : `${seconds} s`;
+  }
+
+  function realDuration(milliseconds: number, factor: number): string {
+    return factor ? formatDuration(milliseconds / factor) : 'pausiert';
+  }
+
   const markerLabels: Record<MarkerKind, string> = {
     owned: 'Eigene Steuerung', resident: 'Frei', occupied: 'Belegt', ambient: 'Ambient',
   };
@@ -146,7 +156,10 @@
       <p class="detail-description">{selectedLocation.description}</p>
       {#if proposedRoute}
         {#if proposedRoute.distanceMm > 0}
-          <p class="detail-meta route-preview">{meters.format(proposedRoute.distanceMm / 1000)} m · {proposedRoute.durationTicks} Spielmin.</p>
+          <p class="detail-meta route-preview">
+            {meters.format(proposedRoute.distanceMm / 1000)} m · {formatDuration(proposedRoute.durationMs)} simuliert
+            · {realDuration(proposedRoute.durationMs, projection.timeFactor ?? 1)} real
+          </p>
           {@const ownId = characterId}
           {@const destinationId = selectedLocation.id}
           {#if ownId}
@@ -235,6 +248,7 @@
   <div class="atlas-session">
     <dl class="atlas-telemetry">
       <div><dt>Spielzeit</dt><dd>{projection.gameMinutes === undefined ? '–' : formatClock(projection.gameMinutes)}</dd></div>
+      {#if projection.timeFactor !== undefined}<div><dt>Zeitfaktor</dt><dd>{projection.timeFactor}×</dd></div>{/if}
       {#if projection.controlled}
         <div><dt>Steuerung</dt><dd>{projection.controlled.name}</dd></div>
         <div><dt>Bargeld</dt><dd>{projection.cash}</dd></div>
@@ -261,13 +275,15 @@
       <section class="travel-details" aria-label="Laufende Reise">
         <p class="atlas-kicker">Zu Fuß unterwegs</p>
         <h2>{travelDestination.name}</h2>
-        <p class="detail-meta">Noch {projection.travel.remainingTicks} Spielmin.</p>
+        <p class="detail-meta">Noch {formatDuration(projection.travel.remainingMs)} simuliert ·
+          {realDuration(projection.travel.remainingMs, projection.timeFactor ?? 1)} real</p>
       </section>
     {:else if arrivedAt}
       <p class="travel-arrival" role="status">Angekommen · {arrivedAt.name}</p>
     {/if}
   </div>
   <MapViewport bind:this={viewport} {world} markers={projection.markers} gameMinutes={projection.gameMinutes}
+    simulationTimeMs={projection.simulationTimeMs} timeFactor={projection.timeFactor}
     {selection} {route} focusPoint={projection.controlled?.position} onselect={select}
     details={selectedLocation || selectedBuilding || selectedCharacter ? context : undefined} />
 </main>

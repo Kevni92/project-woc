@@ -25,13 +25,16 @@ export async function startHarness(page: Page, mode: Mode, url: string, world = 
 const byConnection = (a: Delivery, b: Delivery) =>
   a.connection - b.connection || a.message.streamSeq - b.message.streamSeq;
 
-export async function compareTranscript(page: Page, frames: Frame[], world: string, tick?: () => void, directory?: string) {
+type TimedFrame = Extract<Frame, { op: 'tick' | 'elapse' }>;
+
+export async function compareTranscript(page: Page, frames: Frame[], world: string,
+  advance?: (frame: TimedFrame) => void, directory?: string) {
   const expected = nativeTranscript(frames, world, directory);
   expect(expected).toHaveLength(frames.length);
   const received: Delivery[] = [];
   for (const [i, frame] of frames.entries()) {
-    if (frame.op === 'tick' && tick) {
-      tick();
+    if ((frame.op === 'tick' || frame.op === 'elapse') && advance) {
+      advance(frame);
     } else {
       await page.evaluate(async frame => {
         const modulePath = '/tests/contract-harness.ts';

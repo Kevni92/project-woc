@@ -1,6 +1,6 @@
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
-import schema from '../../protocol/client-v3.schema.json';
+import schema from '../../protocol/client-v4.schema.json';
 import { decodeServer, PROTOCOL_VERSION } from '../src/simulation/protocol';
 import type { ControlledCharacter, ServerMessage } from '../src/simulation/protocol';
 import { SimulationClient } from '../src/simulation/simulation-client';
@@ -9,19 +9,21 @@ import type { Transport, TransportListener } from '../src/simulation/transport';
 
 type Snapshot = Extract<ServerMessage, { type: 'Snapshot' }>;
 const character = {
-  id: 'resident-ada', name: 'Ada', eligible: true, occupied: false, position: { x: 0, z: 0 }, status: 'Idle',
+  id: 'resident-ada', name: 'Ada', eligible: true, occupied: false, position: { x: 0, z: 0 }, status: 'Idle', travel: null,
 } as const;
 const world = { worldId: 'p0-test-world', worldSchemaVersion: 2, worldRevision: 1, semanticHash: 'a'.repeat(64) };
-const welcome = { sessionId: 'session-1', ...world, capabilities: ['FootTravel'] };
+const welcome = { sessionId: 'session-1', ...world, capabilities: ['FootTravel', 'TimedTravel', 'DebugTimeControl'] };
 const baseline: Snapshot['payload'] = {
-  revision: 0, gameMinutes: 480, characters: [character], controlled: null,
+  revision: 0, gameMinutes: 480, simulationTimeMs: 0, gameTimeMs: 28800000, timeFactor: 1,
+  characters: [character], controlled: null,
 };
 const route = {
-  distanceMm: 125000, durationTicks: 2, points: [{ x: 0, z: 0 }, { x: 89, z: -28 }], edgeIds: ['path-market-01'],
+  distanceMm: 125000, durationMs: 112500, points: [{ x: 0, z: 0 }, { x: 89, z: -28 }],
+  pointProgressMm: [0, 125000], edgeIds: ['path-market-01'],
 };
 const traveler: ControlledCharacter = {
   id: character.id, cash: 100, positionRevision: 2, locationId: null,
-  travel: { locationId: 'market', startTick: 0, progressMm: 66666, remainingTicks: 1, route },
+  travel: { locationId: 'market', startTimeMs: 0, progressMm: 66666, remainingMs: 52500, route },
 };
 
 class TestTransport implements Transport {
@@ -75,7 +77,8 @@ async function connect() {
 describe('SimulationClient', () => {
   it('coalesces gaps, keeps the last consistent projection and replaces it with a snapshot', async () => {
     const { client, state, transport } = await connect();
-    const liveCharacter = { ...character, occupied: true, position: { x: 2.123, z: 0 }, status: 'Traveling' } as const;
+    const liveCharacter = { ...character, occupied: true, position: { x: 2.123, z: 0 }, status: 'Traveling',
+      travel: traveler.travel } as const;
 
     transport.deliver({
       ...envelope(4), type: 'Delta',
@@ -100,10 +103,12 @@ describe('SimulationClient', () => {
     expect(state().view?.snapshotSequence).toBe(6);
     transport.deliver({
       ...envelope(7), type: 'Delta',
-      payload: { ...baseline, baseRevision: 3, revision: 4, characters: [], gameMinutes: 481 },
+      payload: { ...baseline, baseRevision: 3, revision: 4, characters: [], gameMinutes: 481,
+        simulationTimeMs: 60000, gameTimeMs: 28860000 },
     });
     expect(state().view).toMatchObject({
-      revision: 4, gameMinutes: 481, characters: [liveCharacter], controlled: null, snapshotSequence: 6,
+      revision: 4, gameMinutes: 481, simulationTimeMs: 60000, gameTimeMs: 28860000, timeFactor: 1,
+      characters: [liveCharacter], controlled: null, snapshotSequence: 6,
     });
     await client.disconnect();
   });
@@ -141,12 +146,31 @@ describe('SimulationClient', () => {
     await client.disconnect();
   });
 
+  it('shows only the host-confirmed time factor', async () => {
+    const { client, transport, state } = await connect();
+    const change = client.setTimeFactor(10);
+    const request = transport.sent.at(-1)!;
+    expect(request).toMatchObject({ type: 'Command', payload: { action: 'SetTimeFactor', factor: 10 } });
+    expect(state().view?.timeFactor).toBe(1);
+
+    transport.deliver({ ...envelope(3), type: 'CommandResult', requestId: request.requestId,
+      payload: { accepted: true, revision: 0 } });
+    await expect(change).resolves.toMatchObject({ accepted: true });
+    expect(state().view?.timeFactor).toBe(1);
+
+    transport.deliver({ ...envelope(4), type: 'Delta',
+      payload: { ...baseline, baseRevision: 0, revision: 1, timeFactor: 10 } });
+    expect(state().view?.timeFactor).toBe(10);
+    await client.disconnect();
+  });
+
   it.each([
     [{ worldId: 'another-city' }, 'INCOMPATIBLE_WORLD_PACKAGE'],
     [{ worldSchemaVersion: 1 }, 'INVALID_SERVER_MESSAGE'],
     [{ worldRevision: 2 }, 'INCOMPATIBLE_WORLD_PACKAGE'],
     [{ semanticHash: 'b'.repeat(64) }, 'INCOMPATIBLE_WORLD_PACKAGE'],
     [{ capabilities: [] }, 'MISSING_FOOT_TRAVEL'],
+    [{ capabilities: ['FootTravel'] }, 'MISSING_DEBUG_TIME_CONTROL'],
   ])('rejects incompatible Welcome data before accepting the snapshot', async (changes, code) => {
     const client = new SimulationClient(() => new TestTransport({ ...welcome, ...changes }), world);
     let state: ClientState | undefined;
@@ -158,17 +182,17 @@ describe('SimulationClient', () => {
 
 it('validates movement messages and rejects client-supplied progress or legacy envelopes', () => {
   const validate = new Ajv().compile(schema);
-  const request = { protocolVersion: 3, type: 'Command', requestId: 'r',
+  const request = { protocolVersion: 4, type: 'Command', requestId: 'r',
     payload: { action: 'MoveTo', characterId: character.id, locationId: 'market' } };
   expect(validate(request)).toBe(true);
-  expect(validate({ ...request, payload: { ...request.payload, durationTicks: 1 } })).toBe(false);
+  expect(validate({ ...request, payload: { ...request.payload, durationMs: 1 } })).toBe(false);
   expect(validate({ ...request, payload: { ...request.payload, locationId: undefined } })).toBe(false);
   const snapshot = { ...envelope(3), type: 'Snapshot', payload: { ...baseline, controlled: traveler } };
   expect(decodeServer(JSON.stringify(snapshot))).toEqual(snapshot);
   expect(() => decodeServer(JSON.stringify({ ...snapshot, protocolVersion: 1 }))).toThrow('UNSUPPORTED_VERSION');
   expect(() => decodeServer(JSON.stringify({
     ...snapshot, payload: { ...snapshot.payload, controlled: {
-      ...traveler, travel: { ...traveler.travel, remainingTicks: 0 },
+      ...traveler, travel: { ...traveler.travel, remainingMs: 0 },
     } },
   }))).toThrow('INVALID_SERVER_MESSAGE');
 });

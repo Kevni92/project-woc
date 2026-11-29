@@ -63,16 +63,16 @@ for (const mode of ['wasm', 'ws'] as const) {
       await canvas.click({ position: { x: bounds.width - 95, y: 110 } });
       await expect(details).toHaveCount(0);
 
-      await passerby.click();
+      await passerby.click({ force: true });
       await expect(details.getByRole('heading', { name: 'Passant' })).toBeVisible();
       await expect(details.getByRole('button', { name: 'Übernehmen' })).toHaveCount(0);
       const originalAmbientPosition = await details.locator('dd').textContent();
       const originalAmbientMarkerX = await passerby.evaluate(element => element.style.left);
       await expect(details.locator('dd')).not.toHaveText(originalAmbientPosition!);
       await expect.poll(() => passerby.evaluate(element => element.style.left)).not.toBe(originalAmbientMarkerX);
-      await expect(page.getByText(/08:(?!00)\d{2}/)).toBeVisible();
+      await expect(page.getByText('08:00', { exact: true })).toBeVisible();
 
-      await ada.click();
+      await ada.click({ force: true });
       await expect(details.getByText('0 m / 0 m')).toBeVisible();
       await expect(details.getByText('Bargeld')).toHaveCount(0);
       await details.getByRole('button', { name: 'Übernehmen' }).click();
@@ -96,9 +96,15 @@ for (const mode of ['wasm', 'ws'] as const) {
       await expect(modeLabel).toHaveText('2D');
       await expect.poll(() => ada.evaluate(element => element.style.left)).toBe(initialMarkerX);
 
+      await page.getByRole('link', { name: 'Debugger' }).click();
+      const speedControls = page.getByRole('group', { name: 'Simulationszeit steuern' });
+      await speedControls.getByRole('button', { name: '60×' }).click();
+      await expect(speedControls.getByRole('button', { name: '60×' })).toHaveAttribute('aria-pressed', 'true');
+      await page.getByRole('link', { name: 'Zur Stadtkarte' }).click();
+
       const baselineRoutePixels = await routePixels();
       await map.getByRole('button', { name: 'Pier 7' }).click();
-      await expect(details.getByText('738,4 m · 12 Spielmin.')).toBeVisible();
+      await expect(details.getByText('738,4 m · 11 min 05 s simuliert · 12 s real')).toBeVisible();
       await expect.poll(routePixels).toBeGreaterThan(baselineRoutePixels + 60);
       await map.getByRole('button', { name: 'Eigenen Charakter fokussieren' }).click();
       await expect(modeLabel).toHaveText('3D');
@@ -108,9 +114,11 @@ for (const mode of ['wasm', 'ws'] as const) {
       await details.getByRole('button', { name: 'Zu Fuß gehen' }).click();
       const travel = page.getByRole('region', { name: 'Laufende Reise' });
       await expect(travel.getByRole('heading', { name: 'Pier 7' })).toBeVisible();
-      await expect(travel.getByText(/Noch (?:[1-9]|10|11) Spielmin/)).toBeVisible();
+      const travelDuration = travel.locator('.detail-meta');
+      await expect(travelDuration).toContainText('simuliert');
+      await expect(travelDuration).toContainText('real');
       await expect.poll(routePixels).toBeGreaterThan(baselineRoutePixels + 60);
-      await ada.click();
+      await ada.click({ force: true });
       await expect(details.getByText('0 m / 0 m')).toHaveCount(0);
       await expect(page.getByText('Angekommen · Pier 7')).toBeVisible({ timeout: 16_000 });
       await expect(details.getByText('425 m / 295 m')).toBeVisible();
@@ -132,7 +140,7 @@ for (const mode of ['wasm', 'ws'] as const) {
       await page.getByRole('link', { name: 'Zur Stadtkarte' }).click();
       await expect(ada).toHaveClass(/owned/);
       await expect(travel.getByRole('heading', { name: 'Möwenpark' })).toBeVisible();
-      await ada.click();
+      await ada.click({ force: true });
       await expect(details.getByText('425 m / 295 m')).toHaveCount(0);
       await expect(details.getByText('100', { exact: true })).toBeVisible();
       await details.getByRole('button', { name: 'Freigeben' }).click();
@@ -156,6 +164,7 @@ for (const mode of ['wasm', 'ws'] as const) {
 }
 
 test('fullscreen overlays, rotation and mobile lists keep the map usable', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto('/');

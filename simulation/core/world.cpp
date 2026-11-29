@@ -5,16 +5,17 @@
 namespace woc {
 namespace {
 
-// 4 km/h = 200,000/3 mm per game minute. The remainder carries across
-// ticks and route legs because the budget is measured from departure.
-constexpr Distance walking_numerator = 200'000;
-constexpr Distance walking_denominator = 3;
-
 }
 
-std::uint64_t walking_ticks(Distance length) {
-    return (length / walking_numerator) * walking_denominator
-        + (length % walking_numerator * walking_denominator + walking_numerator - 1) / walking_numerator;
+std::uint64_t walking_duration_ms(Distance length) {
+    if (length <= 0) return 0;
+    // 4 km/h is exactly 10/9 millimeters per millisecond; duration rounds up.
+    return static_cast<std::uint64_t>(length - length / 10);
+}
+
+Distance walking_distance_mm(std::uint64_t elapsed_ms) {
+    // Divide before multiplying so the result remains safe for long simulations.
+    return static_cast<Distance>((elapsed_ms / 9) * 10 + (elapsed_ms % 9) * 10 / 9);
 }
 
 MovementStatus Character::status() const {
@@ -47,7 +48,7 @@ std::expected<Route, MoveRejection> World::preview(std::size_t index, std::strin
 MovementStarted World::start(Character& character, Route route, std::optional<std::string_view> location) {
     const auto destination = route.destination;
     character.location.reset();
-    character.travel.emplace(std::move(route), location, tick_, 0);
+    character.travel.emplace(std::move(route), location, simulation_time_ms(), 0);
     ++character.position_revision;
     return {character.id, destination, location, tick_};
 }
@@ -74,11 +75,10 @@ MovementEvents World::advance() {
     for (auto& character : characters_) {
         if (!character.travel) continue;
         auto& trip = *character.travel;
-        const auto elapsed = tick_ - trip.started_at;
-        const bool arrived = elapsed >= walking_ticks(trip.route.length);
+        const auto elapsed = simulation_time_ms() - trip.started_at_ms;
+        const bool arrived = elapsed >= walking_duration_ms(trip.route.length);
         trip.traveled = arrived ? trip.route.length
-            : static_cast<Distance>(elapsed / walking_denominator) * walking_numerator
-                + (elapsed % walking_denominator) * walking_numerator / walking_denominator;
+            : walking_distance_mm(elapsed);
         character.position = definition_.navigation.position_on(trip.route, trip.traveled);
         ++character.position_revision;
         if (arrived) {

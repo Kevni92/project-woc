@@ -12,6 +12,7 @@ import { MapPalette, twilight } from '../src/render/palette';
 import { roadMarkings } from '../src/render/road-layer';
 import { depthSamples, extendLand } from '../src/render/water-layer';
 import { segments } from '../src/render/map-geometry';
+import { extrapolatedProgress, positionOnRoute } from '../src/render/route-motion';
 import type { ClientState } from '../src/simulation/simulation-client';
 import { projectMap } from '../src/ui/map-projection';
 
@@ -215,16 +216,18 @@ test('projects only the current public characters and private control state', ()
   const state: ClientState = {
     status: 'connected', sessionId: 's1', synchronizing: false, error: null,
     view: {
-      revision: 4, worldTick: 2, gameMinutes: 482, snapshotSequence: 2,
+      revision: 4, worldTick: 2, gameMinutes: 480, simulationTimeMs: 200, gameTimeMs: 28800200,
+      timeFactor: 1, snapshotSequence: 2,
       controlled: { id: 'ada', cash: 100, positionRevision: 2, locationId: null, travel: {
-        locationId: 'market', startTick: 1, progressMm: 66666, remainingTicks: 1,
-        route: { distanceMm: 125000, durationTicks: 2, points: [{ x: 0, z: 0 }, { x: 89, z: -28 }], edgeIds: ['path-market-01'] },
+        locationId: 'market', startTimeMs: 100, progressMm: 111, remainingMs: 112400,
+        route: { distanceMm: 125000, durationMs: 112500, points: [{ x: 0, z: 0 }, { x: 89, z: -28 }],
+          pointProgressMm: [0, 125000], edgeIds: ['path-market-01'] },
       } },
       characters: [
-        { id: 'ada', name: 'Ada', position: { x: 1, z: 0 }, eligible: true, occupied: true, status: 'Traveling' },
-        { id: 'ben', name: 'Ben', position: { x: 10, z: 4 }, eligible: true, occupied: false, status: 'Idle' },
-        { id: 'kim', name: 'Kim', position: { x: 20, z: 10 }, eligible: true, occupied: true, status: 'Idle' },
-        { id: 'npc', name: 'Passant', position: { x: 6, z: 2 }, eligible: false, occupied: false, status: 'Traveling' },
+        { id: 'ada', name: 'Ada', position: { x: 1, z: 0 }, eligible: true, occupied: true, status: 'Traveling', travel: null },
+        { id: 'ben', name: 'Ben', position: { x: 10, z: 4 }, eligible: true, occupied: false, status: 'Idle', travel: null },
+        { id: 'kim', name: 'Kim', position: { x: 20, z: 10 }, eligible: true, occupied: true, status: 'Idle', travel: null },
+        { id: 'npc', name: 'Passant', position: { x: 6, z: 2 }, eligible: false, occupied: false, status: 'Traveling', travel: null },
       ],
     },
   };
@@ -234,7 +237,8 @@ test('projects only the current public characters and private control state', ()
   expect(projected.markers[3].position).toEqual([6, 2]);
   expect(projected.markers.every(marker => !Object.hasOwn(marker, 'cash'))).toBe(true);
   expect(projected.cash).toBe(100);
-  expect(projected.travel?.remainingTicks).toBe(1);
+  expect(projected.travel?.remainingMs).toBe(112400);
+  expect(projected.timeFactor).toBe(1);
   expect(projected.canCommand).toBe(true);
   expect(projectMap(state, true).canCommand).toBe(false);
   for (const unavailable of [
@@ -244,4 +248,16 @@ test('projects only the current public characters and private control state', ()
       canCommand: false, markers: [], cash: undefined, controlled: undefined, travel: undefined,
     });
   }
+});
+
+test('moves along each route leg, clamps at the destination, and advances by simulated time', () => {
+  const route = {
+    distanceMm: 20000, durationMs: 18000,
+    points: [{ x: 0, z: 0 }, { x: 10, z: 0 }, { x: 10, z: 10 }],
+    pointProgressMm: [0, 10000, 20000], edgeIds: ['east', 'north'],
+  };
+  expect(positionOnRoute(route, 5000)).toEqual([5, 0]);
+  expect(positionOnRoute(route, 15000)).toEqual([10, 5]);
+  expect(positionOnRoute(route, 25000)).toEqual([10, 10]);
+  expect(extrapolatedProgress(route, 0, 100)).toBe(111);
 });
