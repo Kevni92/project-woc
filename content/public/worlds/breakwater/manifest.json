@@ -41,5 +41,23 @@
       "sha256": "4c97bcc1bbdf1c7b139028c523398a3253f77860a6d301f57a8bbf562f3a2895"
     }
   },
-  "semanticHash": "c460a07916c312dfc6ddef1af3983d5f6343d2895e8be6ddc940728b88b9a1fa"
+  "semanticHash": "c460a07916c312dfc6ddef1af3983d5f6343d2895e8be6ddc940728b88b9a1fa",
+  "modules": [
+    {
+      "role": "characters",
+      "schemaVersion": 1,
+      "capability": "character-routines",
+      "path": "gameplay/characters.json",
+      "bytes": 2500,
+      "sha256": "d51c91ef14d5098d4e58755ba4c5737499db2c8fa71245c0ae62b360725497ae"
+    },
+    {
+      "role": "initial-state",
+      "schemaVersion": 1,
+      "capability": "character-routines",
+      "path": "gameplay/initial-state.json",
+      "bytes": 941,
+      "sha256": "552abe938ea0e42418573f32c5126e752b6149d1c945c2170de409ac7de8860c"
+    }
+  ]
 }

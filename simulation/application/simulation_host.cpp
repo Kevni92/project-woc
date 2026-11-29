@@ -100,10 +100,10 @@ View SimulationHost::view(SessionId session) const {
     const auto& characters = world_.characters();
     for (std::size_t i = 0; i < characters.size(); ++i) {
         const auto& character = characters[i];
-        result.characters[i] = {
+        result.characters.push_back({
             character.id, character.name, character.eligible, controllers_[i].has_value(),
             definition().navigation.point(character.position), character.status(), character.travel,
-        };
+        });
     }
     if (const auto controlled = sessions_.at(session)) {
         const auto& character = characters[*controlled];

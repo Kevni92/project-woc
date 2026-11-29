@@ -88,9 +88,13 @@ function createWasmHost(world: WorldInit, clock: WorkerStart['clock']) {
       activeWorker.onmessage = event => {
         if (event.data?.type === 'failure') fail(typeof event.data.code === 'string' ? event.data.code : undefined);
       };
-      const payload = { manifest: world.manifest.slice(), world: world.world.slice() };
+      const payload = { manifest: world.manifest.slice(), world: world.world.slice(),
+        characters: world.characters?.slice(), initialState: world.initialState?.slice() };
+      const transfers: Transferable[] = [payload.manifest.buffer, payload.world.buffer];
+      if (payload.characters) transfers.push(payload.characters.buffer);
+      if (payload.initialState) transfers.push(payload.initialState.buffer);
       activeWorker.postMessage({ type: 'start', clock, world: payload } satisfies WorkerStart,
-        [payload.manifest.buffer, payload.world.buffer]);
+        transfers);
     }
     worker.postMessage({ type: 'attach', port } satisfies WorkerAttach, [port]);
     clients.add(onFailure);

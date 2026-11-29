@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "characters": [
+    {
+      "characterId": "resident-ada",
+      "position": {
+        "node": "path-start"
+      },
+      "cash": 100,
+      "bankBalance": 0
+    },
+    {
+      "characterId": "resident-ben",
+      "position": {
+        "edge": "lookout-walk",
+        "offsetMm": 7000
+      },
+      "cash": 200,
+      "bankBalance": 0
+    },
+    {
+      "characterId": "ambient-01",
+      "position": {
+        "node": "path-end"
+      }
+    }
+  ]
+}

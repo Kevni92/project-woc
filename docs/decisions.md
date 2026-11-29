@@ -40,6 +40,7 @@
 | D036 | IMPLEMENTIERT | P1-008, 29.11.2026. D032 umgesetzt: monotone Echtzeit mit 100-ms-Festschritt und Restakkumulator, globaler hostbestätigter Faktor 0/1/2/5/10/60, 4-km/h-Reisen aus verstrichener Simulationszeit und Markeranimation auf der Hostroute. Protokoll v4 trägt Uhr, Zeitfaktor und Reisezeit; Native und WASM teilen denselben C++-Kern. Keine NPC-Routinen oder Gameplay-Erweiterung. Tatsächliche Build- und Testergebnisse sowie Grenzen stehen im [P1-008-Abnahmebericht](../tasks/P1-008-realtime-clock-motion.md). |
 
 | D037 | ENTWURF | 29.11.2026: P1-002 ist spezifiziert: zwei versionierte Character-/Initial-State-Module im bestehenden World Package, Gameplay-Hash in Welcome v5, expliziter Legacy-Modus für bisherige modulfreie Karten, feste tägliche Arbeits-/Schlaffenster, Neuplanung nach Ankunft/Freigabe, kleiner Resident-Inspector. Arbeitsweg beginnt im MVP am Schichtbeginn; keine Lohnzahlung, keine Nachtschicht, kein Reiseabbruch. Details und Abnahme in [P1-002](../tasks/P1-002-character-routines.md). Kein finales Balancing. |
+| D038 | IMPLEMENTIERT | P1-002-Daten-/Loader-Schnitt: Character- und Initial-State-Modulpaar mit überprüfter Gameplay-Identität, variabler Population und Legacy-Adapter. Welcome-Prüfung des Gameplay-Hashs, Scheduler und Inspector bleiben offen; siehe [P1-002](../tasks/P1-002-character-routines.md). |
 
 ## Offene Produktfragen
 1. Setting: fiktive US-Küstenstadt, europäische Stadt oder frei erfundene Geografie?

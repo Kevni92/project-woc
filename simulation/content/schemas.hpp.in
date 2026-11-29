@@ -8,4 +8,6 @@ inline constexpr auto visual = R"schema(@visual_schema@)schema";
 inline constexpr auto visual_v2 = R"schema(@visual_v2_schema@)schema";
 inline constexpr auto theme = R"schema(@theme_schema@)schema";
 inline constexpr auto provenance = R"schema(@provenance_schema@)schema";
+inline constexpr auto characters = R"schema(@characters_schema@)schema";
+inline constexpr auto initial_state = R"schema(@initial_state_schema@)schema";
 }

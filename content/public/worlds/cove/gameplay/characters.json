@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "characters": [
+    {
+      "id": "resident-ada",
+      "name": "Ada",
+      "tier": "Resident",
+      "homeLocationId": "meeting-point",
+      "job": {
+        "workLocationId": "shore-lookout",
+        "startMinute": 480,
+        "endMinute": 960
+      },
+      "sleep": {
+        "startMinute": 1320,
+        "endMinute": 360
+      },
+      "attributes": {
+        "strength": 50,
+        "endurance": 50,
+        "focus": 50,
+        "intelligence": 50
+      },
+      "relationshipIds": []
+    },
+    {
+      "id": "resident-ben",
+      "name": "Ben",
+      "tier": "Resident",
+      "homeLocationId": "shore-lookout",
+      "job": null,
+      "sleep": {
+        "startMinute": 1320,
+        "endMinute": 360
+      },
+      "attributes": {
+        "strength": 50,
+        "endurance": 50,
+        "focus": 50,
+        "intelligence": 50
+      },
+      "relationshipIds": []
+    },
+    {
+      "id": "ambient-01",
+      "name": "Passant",
+      "tier": "Ambient",
+      "patrolNodeIds": [
+        "path-end",
+        "lookout-access"
+      ]
+    }
+  ]
+}

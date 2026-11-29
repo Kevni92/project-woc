@@ -4,6 +4,8 @@ Kartenbasiertes Browser-Crime-RPG mit eigenständig simulierter Welt. Inspiratio
 
 **Stand.** Breakwater und Cove sind als laufzeitladbare Kartenpakete verfügbar. P1-008 implementiert eine monotone Echtzeituhr mit 100-ms-Simulationstakt, gemeinsamem Debug-Zeitfaktor und Routenanimation entlang der Hostgeometrie. Der lokale OSM-Importer erzeugt City-v3-Pakete aus einem PBF, Landpolygonen und einer frei geformten Auswahl. World Studio stellt dafür eine eigenständige lokale Kartenoberfläche bereit. Karte und Debugger verwenden denselben autoritativen C++-Kern über den WebAssembly-Worker oder den nativen Loopback-WebSocket-Host. [P1-008-Abnahme](tasks/P1-008-realtime-clock-motion.md) · [Import und Messungen](tasks/P1-006-osm-world-importer.md) · [World Studio](tools/world-studio/README.md)
 
+P1-002 ist in Arbeit: Beide mitgelieferten Pakete laden Charakterdefinitionen und Startzustände aus Gameplay-Modulen. Modulfreie Bestandskarten bleiben im Legacy-Modus spielbar. Tagesplan-Scheduler, Gameplay-Hash im Handshake und Studio-Inspector folgen noch. [Paketformat](docs/architecture/world-package.md) · [P1-002](tasks/P1-002-character-routines.md)
+
 ## Lokal bauen und starten
 
 Benötigt werden CMake ab 3.25, Ninja, ein C++23-Compiler, das Emscripten SDK 4.0.23 und Node.js 22 ab 22.12, 24 oder 26+. CMake lädt nlohmann/json 3.12.0, json-schema-validator 2.4.1, PicoSHA2 1.0.1 und für den nativen Build Boost 1.90.0. `npm ci` installiert die Versionen aus dem Client-Lockfile.

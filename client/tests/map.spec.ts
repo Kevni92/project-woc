@@ -132,7 +132,7 @@ for (const mode of ['wasm', 'ws'] as const) {
       await expect(clientA.getByText('Verbunden · session-1')).toBeVisible();
       await clientA.getByRole('button', { name: 'Zu Fuß zu Möwenpark' }).click();
       await expect(clientA.getByText(/Unterwegs · overlook/)).toBeVisible();
-      await expect(clientA.getByText('425 m / 295 m', { exact: false })).toHaveCount(0);
+      await expect(clientA.getByRole('listitem').filter({ hasText: 'Ada' }).getByText('425 m / 295 m', { exact: false })).toHaveCount(0);
       await clientB.getByRole('button', { name: 'Verbinden' }).click();
       await clientB.getByRole('listitem').filter({ hasText: 'Ben' }).getByRole('button', { name: 'Übernehmen' }).click();
       await expect(clientB.getByText('Bargeld · 200')).toBeVisible();

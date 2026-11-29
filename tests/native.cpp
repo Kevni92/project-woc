@@ -56,8 +56,10 @@ void test_routing() {
     check(!graph.route({.node = 0}, 4) && !graph.route({.node = 0}, 5)
         && !graph.route({.edge = 2, .offset = 31000}, 3), "reject disconnected or invalid positions");
 
-    const WorldDefinition disconnected{"test", 2, test_graph(), 0, {{"isolated", 4}},
+    WorldDefinition disconnected{"test", 2, test_graph(), 0, {{"isolated", 4}},
                                        {{{.node = 0}, {.node = 1}, {.node = 2}}}, {2, 3}};
+    disconnected.character_definitions = {{.id = "resident-ada", .name = "Ada", .resident = true}};
+    disconnected.character_initial_states = {{{.node = 0}, 100, 0}};
     World world(disconnected);
     check(world.move_to(0, "isolated").error() == MoveRejection::unreachable, "unreachable destination");
 }
@@ -185,6 +187,8 @@ void test_realtime_clock_and_400m_trip() {
             {{"four-hundred-meters", 0, 1, 400000, {{0, 0}, {400000, 0}}}});
         WorldDefinition definition{"clock-test", 2, std::move(navigation), 0, {{"destination", 1}},
             {{{.node = 0}, {.node = 0}, {.node = 0}}}, {0, 1}};
+        definition.character_definitions = {{.id = "resident-ada", .name = "Ada", .resident = true}};
+        definition.character_initial_states = {{{.node = 0}, 100, 0}};
         SimulationHost host(std::move(definition));
         const auto client = host.connect();
         check(host.execute(client, CommandKind::acquire, "resident-ada").has_value(), "acquire test traveler");

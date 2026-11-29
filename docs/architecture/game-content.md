@@ -1,5 +1,7 @@
 # Datengetriebene Spielinhalte und Regelinterpreter
 Status: VORGABE für zur Startzeit ladbare, im World Studio konfigurierbare Gameplay-Inhalte. Konkrete Formate, Regelkatalog und Ausbaureihenfolge ENTWURF. Keine Implementierung in P1-005 bis P1-007 beauftragt.
+
+P1-002-Teilstand: Character-Definitionen und Initialzustände werden durch den gemeinsamen C++-Loader und den Browserloader aus den beiden validierten Modulen gelesen. Die Population ist variabel; Modulbytes und Gameplay-Hash werden überprüft beziehungsweise berechnet. Der Scheduler, die Prüfung des Gameplay-Hashs in Welcome v5 und der Studio-Inspector sind noch nicht umgesetzt. Details: [World Package](world-package.md) und [P1-002](../../tasks/P1-002-character-routines.md).
 Grundlagen: [World Package](world-package.md), [Studio](../design/world-studio.md), [Gameplay](../design/gameplay.md), [Charaktere](../design/characters.md).
 
 ## Leitprinzip

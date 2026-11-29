@@ -29,6 +29,7 @@ struct Character {
     std::uint64_t position_revision{};
     std::optional<std::string_view> location;
     std::optional<Travel> travel;
+    std::int64_t bank_balance{};
 
     [[nodiscard]] MovementStatus status() const;
 };
@@ -52,7 +53,26 @@ struct MovementEvents {
     std::vector<EntityArrived> arrived;
 };
 
-inline constexpr std::array<std::string_view, 3> character_ids{"resident-ada", "resident-ben", "ambient-01"};
+inline constexpr std::size_t legacy_spawn_count = 3;
+
+struct TimeWindow { unsigned start; unsigned end; };
+struct JobDefinition { std::string work_location_id; TimeWindow hours; };
+struct CharacterDefinition {
+    std::string id;
+    std::string name;
+    bool resident;
+    std::optional<std::string> home_location_id;
+    std::optional<JobDefinition> job;
+    std::optional<TimeWindow> sleep;
+    std::array<unsigned, 4> attributes{};
+    std::vector<std::string> relationship_ids;
+    std::optional<std::array<NodeIndex, 2>> patrol;
+};
+struct CharacterInitialState {
+    GraphPosition position;
+    std::int64_t cash{};
+    std::int64_t bank_balance{};
+};
 
 struct WorldDefinition {
     std::string id;
@@ -60,8 +80,10 @@ struct WorldDefinition {
     Navigation navigation;
     NodeIndex start;
     std::map<std::string, NodeIndex, std::less<>> locations;
-    std::array<GraphPosition, character_ids.size()> spawns;
+    std::array<GraphPosition, legacy_spawn_count> spawns;
     std::array<NodeIndex, 2> ambient_patrol;
+    std::vector<CharacterDefinition> character_definitions;
+    std::vector<CharacterInitialState> character_initial_states;
 };
 
 [[nodiscard]] std::uint64_t walking_duration_ms(Distance length);
@@ -72,7 +94,6 @@ public:
     explicit World(WorldDefinition definition);
     World(const World&) = delete;
     World& operator=(const World&) = delete;
-    static constexpr std::size_t character_count = character_ids.size();
 
     [[nodiscard]] const auto& characters() const { return characters_; }
     [[nodiscard]] const WorldDefinition& definition() const { return definition_; }
@@ -93,11 +114,7 @@ private:
 
     const WorldDefinition definition_;
     std::uint64_t tick_ = 0;
-    std::array<Character, character_count> characters_{{
-        {character_ids[0], "Ada", true, 100},
-        {character_ids[1], "Ben", true, 200},
-        {character_ids[2], "Passant", false, 0},
-    }};
+    std::vector<Character> characters_;
 };
 
 }

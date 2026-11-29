@@ -24,8 +24,11 @@ MovementStatus Character::status() const {
 }
 
 World::World(WorldDefinition definition) : definition_(std::move(definition)) {
-    for (std::size_t i = 0; i < characters_.size(); ++i) {
-        characters_[i].position = definition_.spawns[i];
+    for (std::size_t i = 0; i < definition_.character_definitions.size(); ++i) {
+        const auto& data = definition_.character_definitions[i];
+        const auto& initial = definition_.character_initial_states[i];
+        characters_.push_back({data.id, data.name, data.resident, initial.cash, initial.position});
+        characters_.back().bank_balance = initial.bank_balance;
         for (const auto& [id, access] : definition_.locations) {
             if (characters_[i].position == GraphPosition{.node = access}) {
                 characters_[i].location = id;
@@ -62,12 +65,15 @@ std::expected<MovementStarted, MoveRejection> World::move_to(std::size_t index, 
 
 MovementEvents World::advance() {
     MovementEvents events;
-    auto& ambient = characters_.back();
-    if (!ambient.travel) {
-        const auto& [a, b] = definition_.ambient_patrol;
-        const auto next = ambient.position == GraphPosition{.node = a} ? b : a;
-        if (auto route = definition_.navigation.route(ambient.position, next); route && route->length) {
-            events.started.push_back(start(ambient, std::move(*route), std::nullopt));
+    for (std::size_t i = 0; i < characters_.size(); ++i) {
+        auto& ambient = characters_[i];
+        const auto& patrol = definition_.character_definitions[i].patrol;
+        if (patrol && !ambient.travel) {
+            const auto& [a, b] = *patrol;
+            const auto next = ambient.position == GraphPosition{.node = a} ? b : a;
+            if (auto route = definition_.navigation.route(ambient.position, next); route && route->length) {
+                events.started.push_back(start(ambient, std::move(*route), std::nullopt));
+            }
         }
     }
 

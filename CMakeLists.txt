@@ -41,6 +41,8 @@ woc_read_schema(visual city-visual-v1)
 woc_read_schema(visual_v2 city-visual-v2)
 woc_read_schema(theme map-theme-v1)
 woc_read_schema(provenance world-provenance-v1)
+woc_read_schema(characters characters-v1)
+woc_read_schema(initial_state initial-state-v1)
 configure_file(simulation/content/schemas.hpp.in generated/schemas.hpp @ONLY)
 
 add_library(woc_core STATIC simulation/core/world.cpp simulation/core/navigation.cpp)

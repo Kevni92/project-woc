@@ -43,8 +43,8 @@ test('retries loading from a configured base without starting a worker on corrup
   const corrupt = Buffer.from(world);
   corrupt[0] ^= 1;
   let corruptWorld = true;
-  await page.route('**/external/cove/*.json', async route => {
-    const filename = new URL(route.request().url()).pathname.split('/').at(-1)!;
+  await page.route('**/external/cove/**', async route => {
+    const filename = new URL(route.request().url()).pathname.split('/external/cove/')[1];
     await route.fulfill({ contentType: 'application/json', body: filename === 'world.json'
       ? corruptWorld ? corrupt : world
       : packageFile('cove', filename) });

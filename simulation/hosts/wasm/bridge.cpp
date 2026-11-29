@@ -29,7 +29,9 @@ extern "C" {
 // The worker supplies validated package files as borrowed bytes. C++ verifies
 // the semantic bytes again and constructs the endpoint only on success.
 EMSCRIPTEN_KEEPALIVE int woc_init(const char* manifest, std::size_t manifest_length,
-                                 const char* world, std::size_t world_length) {
+                                 const char* world, std::size_t world_length,
+                                 const char* characters, std::size_t characters_length,
+                                 const char* initial_state, std::size_t initial_state_length) {
     using namespace woc::content;
     if (endpoint) {
         output = "WORLD_ALREADY_INITIALIZED";
@@ -40,7 +42,15 @@ EMSCRIPTEN_KEEPALIVE int woc_init(const char* manifest, std::size_t manifest_len
             output = "WORLD_PACKAGE_INIT_SIZE";
             return 1;
         }
-        auto loaded = load_world(parse_manifest({manifest, manifest_length}), {world, world_length});
+        if (characters_length > max_world_bytes || initial_state_length > max_world_bytes
+            || (characters_length && !characters) || (initial_state_length && !initial_state)) {
+            output = "WORLD_PACKAGE_INIT_SIZE";
+            return 1;
+        }
+        std::map<std::string, std::string, std::less<>> modules;
+        if (characters_length) modules.emplace("characters", std::string(characters, characters_length));
+        if (initial_state_length) modules.emplace("initial-state", std::string(initial_state, initial_state_length));
+        auto loaded = load_world(parse_manifest({manifest, manifest_length}), {world, world_length}, std::nullopt, modules);
         endpoint.emplace(std::move(loaded.definition), loaded.revision, std::move(loaded.semantic_hash));
         output.clear();
         return 0;

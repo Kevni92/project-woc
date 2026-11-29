@@ -15,6 +15,7 @@ namespace {
 
 using Json = nlohmann::json;
 using Polygon = std::vector<Position>;
+constexpr std::array<std::string_view, legacy_spawn_count> character_ids{"resident-ada", "resident-ben", "ambient-01"};
 
 void require(bool condition, std::string_view message) {
     if (!condition) throw std::invalid_argument("Invalid city: " + std::string(message));
@@ -467,8 +468,16 @@ WorldDefinition parse_city(const Json& city) {
     const std::array waypoints{node_index(patrol.at(0)), node_index(patrol.at(1))};
     require(waypoints[0] != waypoints[1] && spawn_positions.back() == GraphPosition{.node = waypoints[0]},
         "invalid ambient start or waypoint");
-    return {identifier(city.at("id")), version, std::move(navigation), start, std::move(locations),
+    WorldDefinition result{identifier(city.at("id")), version, std::move(navigation), start, std::move(locations),
             spawn_positions, waypoints};
+    // Explicit adapter for pre-module City packages. Module data replaces this in the package loader.
+    result.character_definitions = {
+        {.id = "resident-ada", .name = "Ada", .resident = true},
+        {.id = "resident-ben", .name = "Ben", .resident = true},
+        {.id = "ambient-01", .name = "Passant", .resident = false, .patrol = waypoints},
+    };
+    result.character_initial_states = {{spawn_positions[0], 100, 0}, {spawn_positions[1], 200, 0}, {spawn_positions[2], 0, 0}};
+    return result;
 }
 
 void validate_visual_v2(const Json& city, const Json& visual) {

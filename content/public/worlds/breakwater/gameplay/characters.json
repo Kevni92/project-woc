@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "characters": [
+    {
+      "id": "resident-ada",
+      "name": "Ada",
+      "tier": "Resident",
+      "homeLocationId": "apartments",
+      "job": {
+        "workLocationId": "cafe",
+        "startMinute": 480,
+        "endMinute": 960
+      },
+      "sleep": {
+        "startMinute": 1320,
+        "endMinute": 360
+      },
+      "attributes": {
+        "strength": 50,
+        "endurance": 50,
+        "focus": 50,
+        "intelligence": 50
+      },
+      "relationshipIds": []
+    },
+    {
+      "id": "resident-ben",
+      "name": "Ben",
+      "tier": "Resident",
+      "homeLocationId": "apartments",
+      "job": {
+        "workLocationId": "workshop",
+        "startMinute": 600,
+        "endMinute": 1080
+      },
+      "sleep": {
+        "startMinute": 1320,
+        "endMinute": 360
+      },
+      "attributes": {
+        "strength": 50,
+        "endurance": 50,
+        "focus": 50,
+        "intelligence": 50
+      },
+      "relationshipIds": []
+    },
+    {
+      "id": "ambient-01",
+      "name": "Passant",
+      "tier": "Ambient",
+      "patrolNodeIds": [
+        "civic-patrol",
+        "civic-market-street"
+      ]
+    },
+    {
+      "id": "resident-cora",
+      "name": "Cora",
+      "tier": "Resident",
+      "homeLocationId": "overlook",
+      "job": {
+        "workLocationId": "market",
+        "startMinute": 420,
+        "endMinute": 900
+      },
+      "sleep": {
+        "startMinute": 1320,
+        "endMinute": 360
+      },
+      "attributes": {
+        "strength": 50,
+        "endurance": 50,
+        "focus": 50,
+        "intelligence": 50
+      },
+      "relationshipIds": []
+    },
+    {
+      "id": "resident-dan",
+      "name": "Dan",
+      "tier": "Resident",
+      "homeLocationId": "apartments",
+      "job": null,
+      "sleep": {
+        "startMinute": 1320,
+        "endMinute": 360
+      },
+      "attributes": {
+        "strength": 50,
+        "endurance": 50,
+        "focus": 50,
+        "intelligence": 50
+      },
+      "relationshipIds": []
+    },
+    {
+      "id": "resident-eli",
+      "name": "Eli",
+      "tier": "Resident",
+      "homeLocationId": "overlook",
+      "job": {
+        "workLocationId": "terminal",
+        "startMinute": 540,
+        "endMinute": 1020
+      },
+      "sleep": {
+        "startMinute": 1320,
+        "endMinute": 360
+      },
+      "attributes": {
+        "strength": 50,
+        "endurance": 50,
+        "focus": 50,
+        "intelligence": 50
+      },
+      "relationshipIds": []
+    }
+  ]
+}

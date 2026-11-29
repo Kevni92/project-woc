@@ -55,13 +55,13 @@ struct View {
     std::uint64_t game_time_ms;
     std::uint64_t game_minutes;
     unsigned time_factor;
-    std::array<CharacterSummary, World::character_count> characters;
+    std::vector<CharacterSummary> characters;
     std::optional<ControlledCharacter> controlled;
 };
 
 class SimulationHost {
 public:
-    explicit SimulationHost(WorldDefinition definition) : world_(std::move(definition)) {}
+    explicit SimulationHost(WorldDefinition definition) : world_(std::move(definition)), controllers_(world_.characters().size()) {}
 
     [[nodiscard]] SessionId connect();
     void disconnect(SessionId session);
@@ -85,7 +85,7 @@ private:
     std::uint64_t revision_ = 0;
     SessionId next_session_ = 1;
     std::map<SessionId, std::optional<std::size_t>> sessions_;
-    std::array<std::optional<SessionId>, World::character_count> controllers_{};
+    std::vector<std::optional<SessionId>> controllers_;
     unsigned time_factor_ = 1;
     std::uint64_t accumulated_simulation_microseconds_ = 0;
 };

@@ -50,20 +50,27 @@ function elapseRealtime(runtime: WocModule): void {
   }
 }
 
-function initializeWorld(runtime: WocModule, { manifest, world }: WorldInit): WocModule {
+function initializeWorld(runtime: WocModule, { manifest, world, characters, initialState }: WorldInit): WocModule {
   const manifestPointer = runtime._malloc(manifest.length);
   const worldPointer = runtime._malloc(world.length);
+  const charactersPointer = characters ? runtime._malloc(characters.length) : 0;
+  const initialStatePointer = initialState ? runtime._malloc(initialState.length) : 0;
   try {
-    if (!manifestPointer || !worldPointer) throw new Error('WASM_ALLOCATION_FAILED');
+    if (!manifestPointer || !worldPointer || (characters && !charactersPointer) || (initialState && !initialStatePointer)) throw new Error('WASM_ALLOCATION_FAILED');
     runtime.HEAPU8.set(manifest, manifestPointer);
     runtime.HEAPU8.set(world, worldPointer);
-    if (runtime._woc_init(manifestPointer, manifest.length, worldPointer, world.length) !== 0) {
+    if (characters) runtime.HEAPU8.set(characters, charactersPointer);
+    if (initialState) runtime.HEAPU8.set(initialState, initialStatePointer);
+    if (runtime._woc_init(manifestPointer, manifest.length, worldPointer, world.length,
+      charactersPointer, characters?.length ?? 0, initialStatePointer, initialState?.length ?? 0) !== 0) {
       throw new Error('WORLD_INIT_FAILED: ' + output(runtime));
     }
     return runtime;
   } finally {
     runtime._free(manifestPointer);
     runtime._free(worldPointer);
+    runtime._free(charactersPointer);
+    runtime._free(initialStatePointer);
   }
 }
 

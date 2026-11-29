@@ -35,6 +35,9 @@ test.each([['breakwater', 'p0-test-world', 6], ['cove', 'cove', 2]] as const)(
     expect(result.visuals.worldId).toBe(id);
     expect(Buffer.from(result.init.world)).toEqual(packageFile(slug, 'world.json'));
     expect(result.identity.semanticHash).toBe(createHash('sha256').update(result.init.world).digest('hex'));
+    expect(result.init.characters).toBeDefined();
+    expect(result.init.initialState).toBeDefined();
+    expect(result.identity.gameplayHash).toBe(await gameplayHash(packageJson(slug, 'manifest.json').modules));
   },
 );
 
@@ -44,6 +47,21 @@ test('rejects mismatched checksums, truncated files, and missing presentation da
   await expect(load('cove', { 'world.json': world })).rejects.toThrow('WORLD_PACKAGE_HASH_MISMATCH: world.json');
   await expect(load('cove', { 'world.json': world.subarray(1) })).rejects.toThrow('WORLD_PACKAGE_SIZE_MISMATCH: world.json');
   await expect(load('cove', { 'theme.json': null })).rejects.toThrow('WORLD_PACKAGE_FILE: theme.json');
+});
+
+test('checks module bytes and cross references before returning a package', async () => {
+  const manifest = packageJson('cove', 'manifest.json');
+  const original = packageFile('cove', 'gameplay/characters.json');
+  const tampered = Buffer.from(original);
+  tampered[tampered.length - 1] ^= 1;
+  await expect(load('cove', { 'gameplay/characters.json': tampered })).rejects.toThrow('WORLD_PACKAGE_HASH_MISMATCH');
+  const definitions = JSON.parse(original.toString());
+  definitions.characters[0].homeLocationId = 'missing';
+  const bytes = Buffer.from(JSON.stringify(definitions));
+  manifest.modules[0].bytes = bytes.length;
+  manifest.modules[0].sha256 = createHash('sha256').update(bytes).digest('hex');
+  await expect(load('cove', { 'manifest.json': Buffer.from(JSON.stringify(manifest)), 'gameplay/characters.json': bytes }))
+    .rejects.toThrow('homeLocationId');
 });
 
 test('validates versions, role paths, semantic identity and reserved module declarations', async () => {

@@ -30,6 +30,7 @@ struct PackageManifest {
     std::string semantic_hash;
     std::array<double, 4> bounds;
     std::array<PackageFile, file_roles.size()> files;
+    std::map<std::string, PackageFile, std::less<>> modules;
 
     [[nodiscard]] const PackageFile& file(FileRole role) const { return files[static_cast<std::size_t>(role)]; }
 };
@@ -38,11 +39,13 @@ struct LoadedWorld {
     WorldDefinition definition;
     unsigned revision;
     std::string semantic_hash;
+    std::string gameplay_hash;
 };
 
 [[nodiscard]] PackageManifest parse_manifest(std::string_view bytes);
 [[nodiscard]] LoadedWorld load_world(const PackageManifest& manifest, std::string_view bytes,
-                                    std::optional<std::string_view> visual_bytes = std::nullopt);
+                                    std::optional<std::string_view> visual_bytes = std::nullopt,
+                                    const std::map<std::string, std::string, std::less<>>& module_bytes = {});
 void validate_presentation_file(const PackageManifest& manifest, FileRole role, std::string_view bytes);
 
 }

@@ -1,6 +1,8 @@
 import Ajv from 'ajv';
 import packageSchema from '../../../content/world-package-v1.schema.json';
 import provenanceSchema from '../../../content/world-provenance-v1.schema.json';
+import charactersSchema from '../../../content/characters-v1.schema.json';
+import initialStateSchema from '../../../content/initial-state-v1.schema.json';
 import { parseCity, type Bounds, type City } from '../render/city-data';
 import { parseTheme, parseVisuals, type MapTheme, type MapVisuals } from '../render/visual-data';
 
@@ -12,19 +14,22 @@ export interface WorldIdentity {
   readonly worldSchemaVersion: number;
   readonly worldRevision: number;
   readonly semanticHash: string;
+  readonly gameplayHash?: string;
 }
 
 interface Manifest extends WorldIdentity {
   readonly displayName: string;
   readonly bounds: Bounds;
   readonly visualRevision: number;
-  readonly modules?: readonly { role: string }[];
+  readonly modules?: readonly { role: string; schemaVersion: number; capability: string; path: string; bytes: number; sha256: string }[];
   readonly files: Readonly<Record<typeof roles[number], { path: string; bytes: number; sha256: string; schemaVersion?: number }>>;
 }
 
 export interface WorldInit {
   readonly manifest: Uint8Array<ArrayBuffer>;
   readonly world: Uint8Array<ArrayBuffer>;
+  readonly characters?: Uint8Array<ArrayBuffer>;
+  readonly initialState?: Uint8Array<ArrayBuffer>;
 }
 
 export interface WorldPackage {
@@ -39,6 +44,8 @@ export interface WorldPackage {
 const ajv = new Ajv();
 const matchesManifest = ajv.compile<Manifest>(packageSchema);
 const matchesProvenance = ajv.compile<{ method: string }>(provenanceSchema);
+const matchesCharacters = ajv.compile(charactersSchema);
+const matchesInitial = ajv.compile(initialStateSchema);
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 export function worldPackageUrl(query: URLSearchParams, appBase: URL): URL {
@@ -104,7 +111,16 @@ export async function loadWorldPackage(root: URL, fetchFile: typeof fetch = fetc
   if (!matchesManifest(manifest)) {
     throw new Error('WORLD_PACKAGE_SCHEMA: manifest.json: ' + ajv.errorsText(matchesManifest.errors));
   }
-  if (manifest.modules?.length) throw new Error('WORLD_PACKAGE_UNSUPPORTED_MODULE: ' + manifest.modules[0].role);
+  const modules = new Map<string, NonNullable<Manifest['modules']>[number]>();
+  for (const module of manifest.modules ?? []) {
+    if (!['characters', 'initial-state'].includes(module.role) || module.schemaVersion !== 1
+      || module.capability !== 'character-routines' || module.path !== `gameplay/${module.role}.json`) {
+      throw new Error('WORLD_PACKAGE_UNSUPPORTED_MODULE: ' + module.role);
+    }
+    if (modules.has(module.role)) throw new Error('WORLD_PACKAGE_DUPLICATE_MODULE: ' + module.role);
+    modules.set(module.role, module);
+  }
+  if (modules.size && modules.size !== 2) throw new Error('WORLD_PACKAGE_MISSING_MODULE');
   const schemaVersions = [manifest.worldSchemaVersion, manifest.worldSchemaVersion - 1, 1, 1];
   for (const [index, role] of roles.entries()) {
     const descriptor = manifest.files[role];
@@ -136,8 +152,61 @@ export async function loadWorldPackage(root: URL, fetchFile: typeof fetch = fetc
   if (!matchesProvenance(provenance)) {
     throw new Error('WORLD_PACKAGE_SCHEMA: provenance.json: ' + ajv.errorsText(matchesProvenance.errors));
   }
+  const blobs = new Map<string, Uint8Array<ArrayBuffer>>();
+  for (const [role, file] of modules) {
+    const bytes = await readBytes(root, file.path, file.bytes, fetchFile, file.bytes);
+    if (await sha256(bytes) !== file.sha256) throw new Error('WORLD_PACKAGE_HASH_MISMATCH: ' + file.path);
+    blobs.set(role, bytes);
+  }
+  if (modules.size) validateCharacters(city, blobs.get('characters')!, blobs.get('initial-state')!);
   const { worldId, worldSchemaVersion, worldRevision, semanticHash } = manifest;
-  return { identity: { worldId, worldSchemaVersion, worldRevision, semanticHash }, city, visuals, theme,
+  return { identity: { worldId, worldSchemaVersion, worldRevision, semanticHash, gameplayHash: await gameplayHash([...modules.values()]) }, city, visuals, theme,
     osmAttribution: provenance.method === 'osm-pbf',
-    init: { manifest: manifestBytes, world: worldBytes } };
+    init: { manifest: manifestBytes, world: worldBytes, characters: blobs.get('characters'), initialState: blobs.get('initial-state') } };
+}
+
+type Resident = { id: string; tier: 'Resident'; homeLocationId: string; job: null | { workLocationId: string; startMinute: number; endMinute: number }; sleep: { startMinute: number; endMinute: number }; relationshipIds: string[] };
+type Ambient = { id: string; tier: 'Ambient'; patrolNodeIds: string[] };
+type Initial = { characterId: string; position: { node: string } | { edge: string; offsetMm: number }; cash?: number; bankBalance?: number };
+
+function validateCharacters(city: City, characters: Uint8Array, initial: Uint8Array): void {
+  const defs = decode(characters, 'gameplay/characters.json');
+  const states = decode(initial, 'gameplay/initial-state.json');
+  if (!matchesCharacters(defs)) throw new Error('WORLD_PACKAGE_SCHEMA: gameplay/characters.json: ' + ajv.errorsText(matchesCharacters.errors));
+  if (!matchesInitial(states)) throw new Error('WORLD_PACKAGE_SCHEMA: gameplay/initial-state.json: ' + ajv.errorsText(matchesInitial.errors));
+  const entries = (defs as { characters: (Resident | Ambient)[] }).characters;
+  const instances = (states as { characters: Initial[] }).characters;
+  const fail = (file: string, id: string, field: string): never => { throw new Error(`WORLD_PACKAGE_INVALID_CONTENT: gameplay/${file}.json: ${id}: ${field}`); };
+  const ids = new Set<string>();
+  const locations = new Set(city.locations.map(location => location.id));
+  const nodes = new Set(city.navigation.nodes.map(node => node.id));
+  const edges = new Map(city.navigation.edges.map(edge => [edge.id, edge.lengthMm]));
+  for (const entry of entries) {
+    if (ids.has(entry.id)) fail('characters', entry.id, 'id');
+    ids.add(entry.id);
+    if (entry.tier === 'Resident') {
+      if (!locations.has(entry.homeLocationId)) fail('characters', entry.id, 'homeLocationId');
+      const { startMinute: ss, endMinute: se } = entry.sleep;
+      if (ss === se) fail('characters', entry.id, 'sleep');
+      if (entry.job) {
+        const { startMinute: start, endMinute: end, workLocationId } = entry.job;
+        if (!locations.has(workLocationId)) fail('characters', entry.id, 'job.workLocationId');
+        if (start >= end) fail('characters', entry.id, 'job');
+        for (let m = start; m < end; m++) if (ss < se ? m >= ss && m < se : m >= ss || m < se) fail('characters', entry.id, 'job/sleep');
+      }
+    } else if (entry.patrolNodeIds.some(id => !nodes.has(id))) fail('characters', entry.id, 'patrolNodeIds');
+  }
+  if (!entries.some(entry => entry.tier === 'Resident')) fail('characters', '*', 'tier');
+  for (const entry of entries) if (entry.tier === 'Resident' && entry.relationshipIds.some(id => id === entry.id || !ids.has(id))) fail('characters', entry.id, 'relationshipIds');
+  const seen = new Set<string>();
+  for (const state of instances) {
+    const entry = entries.find(item => item.id === state.characterId);
+    if (!entry || seen.has(state.characterId)) fail('initial-state', state.characterId, 'characterId');
+    seen.add(state.characterId);
+    if ((entry!.tier === 'Resident') !== (state.cash !== undefined && state.bankBalance !== undefined)
+      || (entry!.tier === 'Ambient' && (state.cash !== undefined || state.bankBalance !== undefined))) fail('initial-state', state.characterId, 'cash/bankBalance');
+    const pos = state.position;
+    if ('node' in pos ? !nodes.has(pos.node) : !edges.has(pos.edge) || pos.offsetMm >= edges.get(pos.edge)!) fail('initial-state', state.characterId, 'position');
+  }
+  for (const id of ids) if (!seen.has(id)) fail('initial-state', id, 'characterId');
 }
