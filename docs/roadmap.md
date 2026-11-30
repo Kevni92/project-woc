@@ -24,7 +24,7 @@ Reihenfolge: P1-007 → P1-008 → P1-002 → P1-003 → P2.1 → P2.2. Task-IDs
 
 [Gameplay-Featurekatalog](design/gameplay.md) · [Charaktermodell](design/characters.md) · [Weltsimulation](design/simulation.md) · [World-Studio-Roadmap](design/world-studio-content.md) · [Game Content](architecture/game-content.md). Jede Mechanik erhält ein versioniertes dynamisch ladbares Format, passende Clientprojektion und bei unterstütztem Format einen kleinen Studio-Editor; kein hartcodierter Content. Editor und Game wachsen in vertikalen Schnitten.
 
-GEO-008 hat vier gemeinsame Geofabrik-PBF-Stände und Manifeste verifiziert sowie synthetische Release-Regressionen ergänzt; reale Importe und Aktivierungen sind wegen eines prognostizierten Mehrbedarfs von 27,55 GB bei 25,73 GB freiem SSD-Speicher blockiert ([Bericht](analysis/global-world-region-overlap.md)).
+GEO-008 hat vier gemeinsame Deutschland-Crops verifiziert und importiert. Die realen Crop-Paare enthalten drei beziehungsweise zwei Route-Geometriekonflikte; der Publisher hat sie korrekt abgewiesen. Ein vollständiger korrigierter Import und zwei Releases überschreiten mit geschätzten 31,15 GB dauerhaftem Zusatzbedarf die aktuell freien 30,48 GB auf C:. Der vorhandene Rheinland-Pfalz-Release bleibt aktiv; die Doppel-Release- und Grenzvorschau-Abnahme ist blockiert ([Bericht](analysis/global-world-region-overlap.md)).
 
 ## Globale Geografie
 
@@ -40,6 +40,6 @@ GEO-000 ist der regionale Infrastruktur-Spike für Rheinland-Pfalz. Folgeaufgabe
 | [GEO-005](../tasks/GEO-005-tile-read-model.md) | Kachelabfrage | Begrenztes und deterministisches GeoJSON je XYZ-Kachel | erledigt |
 | [GEO-006](../tasks/GEO-006-world-service.md) | HTTP-Dienst | Versionierte Lese-Endpunkte, Breakwater-HTTP-Tests und Rheinland-Pfalz-Messung | erledigt |
 | [GEO-007](../tasks/GEO-007-world-preview.md) | Browser-Vorschau | Dynamisches Kachelstreaming, Pan/Zoom, Client-Cache und sichtbare Attribution | erledigt |
-| [GEO-008](../tasks/GEO-008-region-overlap.md) | Regionserweiterung | Saarland-Überlappung, zweiter Datenstand und Rückkehr zum vorherigen Release | blockiert (reale DB-Abnahme; Quellen und synthetische Tests vorbereitet) |
+| [GEO-008](../tasks/GEO-008-region-overlap.md) | Regionserweiterung | Saarland-Überlappung, zweiter Datenstand und Rückkehr zum vorherigen Release | blockiert (reale Route-Konflikte und SSD-Spitzenbedarf; Quellen, Importe und Regressionstests geprüft) |
 
 Spielbare Gesamtwelt, Graphbau über Regionsgrenzen, inkrementelle OSM-Aktualisierungen, Override-Authoring und persistente Spielstände für die globale Karte benötigen weitere Spezifikationen. [Offene Fragen](decisions.md#offene-geo-fragen)

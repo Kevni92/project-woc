@@ -1,0 +1,11 @@
+{
+    "regionId":  "rheinland-pfalz",
+    "sourceUrl":  "https://download.geofabrik.de/europe/germany/germany-261129.osm.pbf",
+    "sha256":  "2c914d761ad6c059d77f94d75c84e448264b49abe84c4b6be8e9b25e572515b5",
+    "sizeBytes":  299853572,
+    "dataAsOf":  "2026-11-29T21:21:19Z",
+    "replicationUrl":  "https://download.geofabrik.de/europe/germany/updates",
+    "replicationSequence":  4984,
+    "license":  "ODbL-1.0",
+    "manifestVersion":  1
+}

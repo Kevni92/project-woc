@@ -1,0 +1,11 @@
+{
+    "regionId":  "saarland",
+    "sourceUrl":  "https://download.geofabrik.de/europe/germany/germany-261129.osm.pbf",
+    "sha256":  "c3d790e7a0b5f7564a3a722dcf0fda88e029bff62a2749e66b85350d76c6c2e8",
+    "sizeBytes":  62567105,
+    "dataAsOf":  "2026-11-29T21:21:19Z",
+    "replicationUrl":  "https://download.geofabrik.de/europe/germany/updates",
+    "replicationSequence":  4984,
+    "license":  "ODbL-1.0",
+    "manifestVersion":  1
+}
