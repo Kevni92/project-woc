@@ -109,13 +109,24 @@ View SimulationHost::view(SessionId session) const {
         result.characters.push_back({
             character.id, character.name, character.eligible, controllers_[i].has_value(),
             definition().navigation.point(character.position), character.status(), character.travel, character.activity,
+            character.eligible ? CharacterTier::resident : CharacterTier::ambient,
         });
     }
     if (const auto controlled = sessions_.at(session)) {
         const auto& character = characters[*controlled];
-        result.controlled = ControlledCharacter{
+        const auto& details = definition().character_definitions[*controlled];
+        ControlledCharacter projection{
             character.id, character.cash, character.position_revision, character.location, character.travel,
         };
+        if (details.home_location_id) {
+            projection.bank_balance = character.bank_balance;
+            projection.home_location_id = *details.home_location_id;
+            projection.job = details.job;
+            projection.sleep = details.sleep;
+            projection.attributes = details.attributes;
+            for (const auto& id : details.relationship_ids) projection.relationship_ids.push_back(id);
+        }
+        result.controlled = std::move(projection);
     }
     return result;
 }

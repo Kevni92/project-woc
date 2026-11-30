@@ -10,7 +10,7 @@ namespace woc::protocol {
 namespace {
 
 using Json = nlohmann::json;
-constexpr int version = 4;
+constexpr int version = 5;
 constexpr std::size_t command_history_size = 64;
 
 std::string_view error_code(Rejection rejection) {
@@ -67,6 +67,20 @@ std::string_view movement_status(MovementStatus status) {
     return "Idle";
 }
 
+std::string_view activity_name(Activity activity) {
+    switch (activity) {
+        case Activity::idle: return "Idle";
+        case Activity::traveling: return "Traveling";
+        case Activity::working: return "Working";
+        case Activity::sleeping: return "Sleeping";
+    }
+    return "Idle";
+}
+
+std::string_view tier_name(CharacterTier tier) {
+    return tier == CharacterTier::resident ? "Resident" : "Ambient";
+}
+
 std::vector<Position> route_points(const Route& route, const Navigation& navigation) {
     return navigation.geometry(route);
 }
@@ -98,7 +112,7 @@ Json summary(const CharacterSummary& character, const Navigation& navigation, st
         {"id", character.id}, {"name", character.name}, {"eligible", character.eligible},
         {"occupied", character.occupied},
         {"position", position(character.position)}, {"status", movement_status(character.status)},
-        {"travel", nullptr},
+        {"travel", nullptr}, {"activity", activity_name(character.activity)}, {"tier", tier_name(character.tier)},
     };
     if (character.travel) result["travel"] = travel_details(*character.travel, navigation, simulation_time_ms);
     return result;
@@ -137,7 +151,29 @@ Json projection(const View& view, const Navigation& navigation, const View* prev
             {"id", character.id}, {"cash", character.cash}, {"positionRevision", character.position_revision},
             {"locationId", character.location ? Json(*character.location) : Json(nullptr)},
             {"travel", nullptr},
+            {"bankBalance", character.bank_balance ? Json(*character.bank_balance) : Json(nullptr)},
+            {"homeLocationId", character.home_location_id ? Json(*character.home_location_id) : Json(nullptr)},
+            {"job", nullptr}, {"sleep", nullptr}, {"attributes", nullptr},
+            {"relationshipIds", Json::array()},
         };
+        if (character.job) {
+            controlled["job"] = {
+                {"workLocationId", character.job->work_location_id},
+                {"startMinute", character.job->hours.start}, {"endMinute", character.job->hours.end},
+            };
+        }
+        if (character.sleep) {
+            controlled["sleep"] = {
+                {"startMinute", character.sleep->start}, {"endMinute", character.sleep->end},
+            };
+        }
+        if (character.attributes) {
+            controlled["attributes"] = {
+                {"strength", (*character.attributes)[0]}, {"endurance", (*character.attributes)[1]},
+                {"focus", (*character.attributes)[2]}, {"intelligence", (*character.attributes)[3]},
+            };
+        }
+        for (const auto id : character.relationship_ids) controlled["relationshipIds"].push_back(id);
         if (character.travel) {
             const auto& trip = *character.travel;
             controlled["travel"] = travel_details(trip, navigation, view.simulation_time_ms);
@@ -170,8 +206,9 @@ std::string encode(
 
 }
 
-Endpoint::Endpoint(WorldDefinition definition, unsigned world_revision, std::string semantic_hash)
-    : host_(std::move(definition)), world_revision_(world_revision), semantic_hash_(std::move(semantic_hash)) {}
+Endpoint::Endpoint(WorldDefinition definition, unsigned world_revision, std::string semantic_hash, std::string gameplay_hash)
+    : host_(std::move(definition)), world_revision_(world_revision), semantic_hash_(std::move(semantic_hash)),
+      gameplay_hash_(std::move(gameplay_hash)) {}
 
 void Endpoint::open(ConnectionId connection) {
     connections_.try_emplace(connection);
@@ -233,7 +270,7 @@ Deliveries Endpoint::receive(ConnectionId id, std::string_view wire) {
     if (message["protocolVersion"] != version) {
         // Older clients can read the rejection using their own error envelope.
         const auto& requested = message["protocolVersion"];
-        const int error_version = requested == 1 ? 1 : requested == 2 ? 2 : requested == 3 ? 3 : version;
+        const int error_version = requested == 1 ? 1 : requested == 2 ? 2 : requested == 3 ? 3 : requested == 4 ? 4 : version;
         deliveries.push_back({id, encode(connection.sequence, "Error", request_id,
             {{"code", "UNSUPPORTED_VERSION"}}, host_.world_tick(), error_version)});
         return deliveries;
@@ -253,8 +290,9 @@ Deliveries Endpoint::receive(ConnectionId id, std::string_view wire) {
                 {"sessionId", "session-" + std::to_string(*connection.session)},
                 {"worldId", host_.definition().id}, {"worldSchemaVersion", host_.definition().version},
                 {"worldRevision", world_revision_}, {"semanticHash", semantic_hash_},
+                {"gameplayHash", gameplay_hash_},
                 {"capabilities", Json::array({"CharacterControl", "FootTravel", "SnapshotDelta",
-                    "TimedTravel", "DebugTimeControl"})},
+                    "TimedTravel", "DebugTimeControl", "CharacterRoutines"})},
             });
             send("Snapshot", projection(*connection.last_view, host_.definition().navigation), false);
         }

@@ -1,23 +1,23 @@
 # Transportneutraler Simulationsvertrag
 
-Status. Worker und WebSocket verwenden Protokoll v4. v4 führt die Echtzeitbasis, den bestätigten globalen Debug-Zeitfaktor und millisekundengenaue Reiseprojektionen ein. v1–v3 bleiben historische Verträge; ein v3-Client wird vom v4-Host mit `UNSUPPORTED_VERSION` abgewiesen.
+Status. Worker und WebSocket verwenden Protokoll v5. v5 ergänzt den Gameplay-Hash im Handshake sowie öffentliche Aktivitäts-/Stufenprojektionen und private Residents-Daten. v1–v4 bleiben historische Verträge; ein v4-Client wird vom v5-Host mit `UNSUPPORTED_VERSION` abgewiesen. Die Ablehnung verwendet bei Version 1–4 weiterhin die jeweilige angefragte Envelope-Version.
 
 ## Client und Transport
 
 `SimulationClient` bietet `connect`, `disconnect`, `sendCommand`, `requestSnapshot`, `subscribe`, `acquireCharacter`, `releaseCharacter`, `previewRoute`, `moveTo` und `setTimeFactor`. Aufrufe mit Ergebnis sind asynchron. Beide Browseradapter transportieren dieselben UTF-8-JSON-Nachrichten. Jeder WebSocket und jeder MessagePort besitzt eine Hostverbindung. Erst `Hello` erzeugt eine logische Session für die Lebensdauer der Verbindung.
 
-## Wire-Format v4
+## Wire-Format v5
 
-Eine WebSocket-Textnachricht beziehungsweise Worker-Nachricht enthält genau ein JSON-Objekt. Schemas und Fixtures dokumentieren Felder, Typen und Laufzeitparität. [Anfragen](../../protocol/client-v4.schema.json) · [Antworten](../../protocol/server-v4.schema.json) · [Breakwater](../../protocol/fixtures/dual-runtime.json) · [Cove](../../protocol/fixtures/cove-runtime.json)
+Eine WebSocket-Textnachricht beziehungsweise Worker-Nachricht enthält genau ein JSON-Objekt. Schemas und Fixtures dokumentieren Felder, Typen und Laufzeitparität. [Anfragen](../../protocol/client-v5.schema.json) · [Antworten](../../protocol/server-v5.schema.json) · [Anfragehistorie v4](../../protocol/client-v4.schema.json) · [Antworten v4](../../protocol/server-v4.schema.json) · [Breakwater](../../protocol/fixtures/dual-runtime.json) · [Cove](../../protocol/fixtures/cove-runtime.json)
 
 | Richtung | Nachrichten |
 |---|---|
 | Client → Host | `Hello`, `Command`, `RoutePreview`, `SnapshotRequest` |
 | Host → Client | `Welcome`, `CommandResult`, `RoutePreviewResult`, `Snapshot`, `Delta`, `Error` |
 
-Jede Anfrage enthält `protocolVersion: 4`, `type`, `requestId` und `payload`. IDs sind 1–64 ASCII-Zeichen aus `A–Z`, `a–z`, `0–9`, `_` und `-`. Zulässige Request-Felder sind abschließend. Der WebSocket-Adapter beendet die Verbindung bei Binärnachrichten oder Eingaben über 4.096 Bytes; der Worker meldet bei zu großen Nachrichten `INVALID_MESSAGE`.
+Jede Anfrage enthält `protocolVersion: 5`, `type`, `requestId` und `payload`. IDs sind 1–64 ASCII-Zeichen aus `A–Z`, `a–z`, `0–9`, `_` und `-`. Zulässige Request-Felder sind abschließend. Der WebSocket-Adapter beendet die Verbindung bei Binärnachrichten oder Eingaben über 4.096 Bytes; der Worker meldet bei zu großen Nachrichten `INVALID_MESSAGE`.
 
-`Hello` und `SnapshotRequest` haben einen leeren Payload. `Welcome` liefert `sessionId`, `worldId`, `worldSchemaVersion`, `worldRevision`, `semanticHash` und Fähigkeiten. v4 kündigt `CharacterControl`, `FootTravel`, `SnapshotDelta`, `TimedTravel` und `DebugTimeControl` an. Der Browser vergleicht die Weltidentität mit dem bereits verifizierten World Package, bevor er den initialen Snapshot annimmt. Dieser folgt auf `Welcome` ohne `requestId`; ein angeforderter Snapshot erhält seine Request-ID. [World Package](world-package.md)
+`Hello` und `SnapshotRequest` haben einen leeren Payload. `Welcome` liefert `sessionId`, `worldId`, `worldSchemaVersion`, `worldRevision`, `semanticHash`, `gameplayHash` und Fähigkeiten. v5 kündigt `CharacterControl`, `FootTravel`, `SnapshotDelta`, `TimedTravel`, `DebugTimeControl` und `CharacterRoutines` an. Der Browser vergleicht Welt- und Gameplay-Identität mit dem bereits verifizierten World Package, bevor er den initialen Snapshot annimmt. Dieser folgt auf `Welcome` ohne `requestId`; ein angeforderter Snapshot erhält seine Request-ID. [World Package](world-package.md)
 
 ## Autoritative Uhr und Debugsteuerung
 
@@ -37,9 +37,9 @@ Fachliche Ablehnungen erscheinen im Resultat mit `accepted: false` und `code`. R
 
 ## Projektion und Synchronisierung
 
-Jede Hostnachricht hat pro Verbindung eine fortlaufende `streamSeq` und den aktuellen `worldTick`. Snapshot und Delta enthalten Weltrevision, absolute `gameMinutes`, beide Millisekunden-Zeitwerte, bestätigten `timeFactor` und öffentliche Charakterübersichten. Eine Übersicht enthält ID, Name, Position in lokalen Metern, Übernehmbarkeit, Belegung, Status (`Idle`, `Traveling`, `AtLocation`) und öffentliches `travel` oder `null`. Der Reiseplan enthält Ziel-ID, `startTimeMs`, `progressMm`, `remainingMs` und dieselbe Route wie die Vorschau. Die private Projektion `controlled` enthält ID, Bargeld, `positionRevision`, aktuellen Zugang als `locationId` und Reiseplan. JSON-Zähler und Geld liegen im sicheren Ganzzahlbereich.
+Jede Hostnachricht hat pro Verbindung eine fortlaufende `streamSeq` und den aktuellen `worldTick`. Snapshot und Delta enthalten Weltrevision, absolute `gameMinutes`, beide Millisekunden-Zeitwerte, bestätigten `timeFactor` und öffentliche Charakterübersichten. Eine Übersicht enthält ID, Name, Position in lokalen Metern, Übernehmbarkeit, Belegung, Status (`Idle`, `Traveling`, `AtLocation`), Activity (`Idle`, `Traveling`, `Working`, `Sleeping`), Tier (`Resident`, `Ambient`) und öffentliches `travel` oder `null`. Ambient-Figuren verwenden nur `Idle`/`Traveling`; bei kontrollierten Figuren ist Activity ebenfalls `Idle` oder `Traveling`. Der Reiseplan enthält Ziel-ID, `startTimeMs`, `progressMm`, `remainingMs` und dieselbe Route wie die Vorschau. Die private Projektion `controlled` enthält ID, Bargeld, Kontostand, `positionRevision`, aktuellen Zugang als `locationId`, Reiseplan, Wohnort, Job und Arbeitszeit, Schlafzeit, Attribute und Beziehungs-IDs. JSON-Zähler und Geld liegen im sicheren Ganzzahlbereich.
 
-Snapshots ersetzen die Projektion vollständig. Deltas enthalten `baseRevision` und nur veränderte öffentliche Charakterübersichten; private Steuerungsdaten und Uhr/Faktor werden vollständig ersetzt. Der Client wendet Deltas nur bei lückenloser `streamSeq` und passender Basis an. Bei Abweichungen behält er den letzten konsistenten Stand, fordert einmal je Wiederherstellung einen Snapshot an und ersetzt den Stand atomar. Routenvorschauen gelten für dieselbe Session, denselben Snapshot, Ort, kontrollierten Charakter und dieselbe `positionRevision`. Neue Verbindungen erhalten eine neue Session und einen frischen Snapshot. Ausstehende Anfragen scheitern beim Disconnect; ein Reconnect wiederholt keine mutierenden Commands.
+Snapshots ersetzen die Projektion vollständig. Deltas enthalten `baseRevision` und nur veränderte öffentliche Charakterübersichten; private Steuerungsdaten und Uhr/Faktor werden vollständig ersetzt. Ein Wechsel ersetzt die private Projektion mit dem neu kontrollierten Charakter, Freigabe setzt sie auf `null`. Legacy-Charaktere ohne Gameplay-Metadaten liefern für Kontostand, Wohnort, Job, Schlaf und Attribute `null`, Beziehungen als leere Liste. Öffentliche Übersichten enthalten keine privaten Charakterfelder. Der Browser-WASM-Modus erhält Gameplay-Module zum Initialisieren des lokalen Hosts; dies ist keine Vertraulichkeitsgrenze. Der Client wendet Deltas nur bei lückenloser `streamSeq` und passender Basis an. Bei Abweichungen behält er den letzten konsistenten Stand, fordert einmal je Wiederherstellung einen Snapshot an und ersetzt den Stand atomar. Routenvorschauen gelten für dieselbe Session, denselben Snapshot, Ort, kontrollierten Charakter und dieselbe `positionRevision`. Neue Verbindungen erhalten eine neue Session und einen frischen Snapshot. Ausstehende Anfragen scheitern beim Disconnect; ein Reconnect wiederholt keine mutierenden Commands.
 
 ## Spätere Erweiterungen
 

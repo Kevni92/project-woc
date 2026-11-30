@@ -17,6 +17,10 @@ export interface WorldIdentity {
   readonly gameplayHash?: string;
 }
 
+export interface LoadedWorldIdentity extends WorldIdentity {
+  readonly gameplayHash: string;
+}
+
 interface Manifest extends WorldIdentity {
   readonly displayName: string;
   readonly bounds: Bounds;
@@ -33,7 +37,7 @@ export interface WorldInit {
 }
 
 export interface WorldPackage {
-  readonly identity: WorldIdentity;
+  readonly identity: LoadedWorldIdentity;
   readonly city: City;
   readonly visuals: MapVisuals;
   readonly theme: MapTheme;

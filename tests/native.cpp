@@ -383,7 +383,8 @@ void test_simulation() {
 
 void test_protocol() {
     auto loaded = native::read_package(native::default_package);
-    woc::protocol::Endpoint endpoint(std::move(loaded.definition), loaded.revision, loaded.semantic_hash);
+    woc::protocol::Endpoint endpoint(std::move(loaded.definition), loaded.revision,
+        loaded.semantic_hash, loaded.gameplay_hash);
     endpoint.open(1);
     auto receive = [&](const json& wire) { return endpoint.receive(1, wire.dump()); };
     auto request = [](int version, const char* type, const char* id, json payload = json::object()) {
@@ -396,37 +397,53 @@ void test_protocol() {
     const auto incompatible = content(receive(request(3, "Hello", "old")).at(0));
     check(incompatible["protocolVersion"] == 3 && incompatible["payload"]["code"] == "UNSUPPORTED_VERSION",
         "old client can read its version rejection");
-    check(content(receive(request(4, "SnapshotRequest", "first")).at(0))["payload"]["code"] == "HELLO_REQUIRED",
+    const auto incompatible_v4 = content(receive(request(4, "Hello", "v4")).at(0));
+    check(incompatible_v4["protocolVersion"] == 4 && incompatible_v4["payload"]["code"] == "UNSUPPORTED_VERSION",
+        "v4 client can read its version rejection");
+    check(content(receive(request(5, "SnapshotRequest", "first")).at(0))["payload"]["code"] == "HELLO_REQUIRED",
         "handshake required");
 
-    const auto hello = receive(request(4, "Hello", "hello"));
+    const auto hello = receive(request(5, "Hello", "hello"));
     const auto capabilities = content(hello[0])["payload"]["capabilities"];
     check(hello.size() == 2 && content(hello[0])["type"] == "Welcome"
         && content(hello[0])["payload"]["worldSchemaVersion"] == 2
         && content(hello[0])["payload"]["worldRevision"] == 1
         && content(hello[0])["payload"]["semanticHash"] == loaded.semantic_hash
+        && content(hello[0])["payload"]["gameplayHash"] == loaded.gameplay_hash
         && std::ranges::any_of(capabilities, [](const auto& value) { return value == "DebugTimeControl"; })
+        && std::ranges::any_of(capabilities, [](const auto& value) { return value == "CharacterRoutines"; })
         && content(hello[1])["type"] == "Snapshot", "welcome and initial snapshot");
     check(content(hello[1])["payload"]["simulationTimeMs"] == 0
         && content(hello[1])["payload"]["gameTimeMs"] == 28'800'000
         && content(hello[1])["payload"]["timeFactor"] == 1, "snapshot carries authoritative clock state");
-    check(!content(hello[1]).contains("requestId") && content(hello[1])["streamSeq"] == 5,
+    check(!content(hello[1]).contains("requestId") && content(hello[1])["streamSeq"] == 6,
         "initial snapshot has sequence but no correlation ID");
+    const auto public_characters = content(hello[1])["payload"]["characters"];
+    check(public_characters[0]["tier"] == "Resident" && public_characters[0]["activity"] == "Idle"
+        && public_characters[2]["tier"] == "Ambient" && public_characters[2]["activity"] == "Idle"
+        && !public_characters[0].contains("attributes") && !public_characters[0].contains("job"),
+        "public summaries include activity and tier but no private character data");
 
-    auto acquire = request(4, "Command", "acquire", {{"action", "AcquireCharacter"}, {"characterId", "resident-ada"}});
+    auto acquire = request(5, "Command", "acquire", {{"action", "AcquireCharacter"}, {"characterId", "resident-ada"}});
     acquire["sessionId"] = "session-42";
     check(content(receive(acquire).at(0))["payload"]["code"] == "INVALID_MESSAGE", "reject forged session");
     acquire.erase("sessionId");
     const auto control = receive(acquire);
     check(control.size() == 2 && content(control[1])["payload"]["baseRevision"] == 0, "acquire delta");
+    const auto private_character = content(control[1])["payload"]["controlled"];
+    check(private_character["bankBalance"] == 0 && private_character["homeLocationId"] == "apartments"
+        && private_character["job"]["workLocationId"] == "cafe"
+        && private_character["sleep"]["startMinute"] == 1320
+        && private_character["attributes"]["strength"] == 50
+        && private_character["relationshipIds"].empty(), "controlled projection includes private character data");
 
     auto booking = json{{"characterId", "resident-ada"}, {"locationId", "workshop"}};
-    const auto preview = receive(request(4, "RoutePreview", "preview", booking));
+    const auto preview = receive(request(5, "RoutePreview", "preview", booking));
     check(content(preview[0])["payload"]["route"]["durationMs"] == 219267,
         "route preview reports exact simulated milliseconds");
     check(preview.size() == 1 && content(preview[0])["payload"]["positionRevision"] == 0, "read-only preview");
     booking["action"] = "MoveTo";
-    auto action = request(4, "Command", "action", booking);
+    auto action = request(5, "Command", "action", booking);
     action["payload"]["durationMs"] = 0;
     check(content(receive(action).at(0))["payload"]["code"] == "INVALID_MESSAGE", "reject client time");
     action["payload"].erase("durationMs");
@@ -450,7 +467,7 @@ void test_protocol() {
         "delta updates public routes and private travel time");
 
     const auto set_speed = [&](const char* id, int factor) {
-        return receive(request(4, "Command", id, {{"action", "SetTimeFactor"}, {"factor", factor}}));
+        return receive(request(5, "Command", id, {{"action", "SetTimeFactor"}, {"factor", factor}}));
     };
     const auto changed_factor = set_speed("speed-10", 10);
     check(changed_factor.size() == 2 && content(changed_factor[0])["payload"]["accepted"]
@@ -459,9 +476,32 @@ void test_protocol() {
     check(invalid_factor.size() == 1 && content(invalid_factor[0])["payload"]["accepted"] == false
         && content(invalid_factor[0])["payload"]["code"] == "INVALID_TIME_FACTOR",
         "host rejects arbitrary time factors");
-    const auto confirmed = receive(request(4, "SnapshotRequest", "confirmed-factor"));
+    const auto confirmed = receive(request(5, "SnapshotRequest", "confirmed-factor"));
     check(content(confirmed[0])["payload"]["timeFactor"] == 10,
         "rejected factor leaves the confirmed world setting untouched");
+}
+
+void test_activity_projection_without_movement() {
+    auto loaded = native::read_package(native::default_package);
+    const auto work_access = loaded.definition.locations.at("cafe");
+    loaded.definition.character_initial_states[0].position = woc::GraphPosition{.node = work_access};
+    woc::protocol::Endpoint endpoint(std::move(loaded.definition), loaded.revision,
+        loaded.semantic_hash, loaded.gameplay_hash);
+    endpoint.open(1);
+    const auto hello = endpoint.receive(1,
+        R"({"protocolVersion":5,"type":"Hello","requestId":"hello","payload":{}})");
+    const auto initial = json::parse(hello.at(1).message)["payload"]["characters"];
+    const auto ada_before = *std::ranges::find_if(initial, [](const auto& character) {
+        return character["id"] == "resident-ada";
+    });
+    const auto deltas = endpoint.tick();
+    const auto delta = json::parse(deltas.at(0).message);
+    const auto ada_after = *std::ranges::find_if(delta["payload"]["characters"], [](const auto& character) {
+        return character["id"] == "resident-ada";
+    });
+    check(ada_before["activity"] == "Idle" && ada_after["activity"] == "Working"
+        && ada_after["status"] == ada_before["status"] && ada_after["position"] == ada_before["position"]
+        && ada_after["travel"].is_null(), "activity-only change is included in the public delta");
 }
 
 }
@@ -481,4 +521,5 @@ int main() {
     test_routines();
     test_simulation();
     test_protocol();
+    test_activity_projection_without_movement();
 }

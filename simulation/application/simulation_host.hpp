@@ -22,6 +22,8 @@ enum class Rejection {
     invalid_time_factor,
 };
 
+enum class CharacterTier { resident, ambient };
+
 inline constexpr std::array<unsigned, 6> allowed_time_factors{0, 1, 2, 5, 10, 60};
 
 struct CharacterSummary {
@@ -33,6 +35,7 @@ struct CharacterSummary {
     MovementStatus status;
     std::optional<Travel> travel;
     Activity activity;
+    CharacterTier tier;
     bool operator==(const CharacterSummary&) const = default;
 };
 
@@ -42,6 +45,12 @@ struct ControlledCharacter {
     std::uint64_t position_revision;
     std::optional<std::string_view> location;
     std::optional<Travel> travel;
+    std::optional<std::int64_t> bank_balance;
+    std::optional<std::string_view> home_location_id;
+    std::optional<JobDefinition> job;
+    std::optional<TimeWindow> sleep;
+    std::optional<std::array<unsigned, 4>> attributes;
+    std::vector<std::string_view> relationship_ids;
 };
 
 struct RoutePreview {

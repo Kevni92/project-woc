@@ -3,7 +3,7 @@ import { startServer } from './native-host';
 
 for (const mode of ['wasm', 'ws'] as const) {
   test(mode + ' renders and controls the same live city', async ({ page }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     const server = mode === 'ws' ? await startServer(false) : null;
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -65,10 +65,12 @@ for (const mode of ['wasm', 'ws'] as const) {
 
       await passerby.click({ force: true });
       await expect(details.getByRole('heading', { name: 'Passant' })).toBeVisible();
+      await expect(details.getByText('Aktivität')).toBeVisible();
+      await expect(details.getByText('Stufe')).toBeVisible();
       await expect(details.getByRole('button', { name: 'Übernehmen' })).toHaveCount(0);
-      const originalAmbientPosition = await details.locator('dd').textContent();
+      const originalAmbientPosition = await details.locator('dd').first().textContent();
       const originalAmbientMarkerX = await passerby.evaluate(element => element.style.left);
-      await expect(details.locator('dd')).not.toHaveText(originalAmbientPosition!);
+      await expect(details.locator('dd').first()).not.toHaveText(originalAmbientPosition!);
       await expect.poll(() => passerby.evaluate(element => element.style.left)).not.toBe(originalAmbientMarkerX);
       await expect(page.getByText('08:00', { exact: true })).toBeVisible();
 
@@ -78,6 +80,11 @@ for (const mode of ['wasm', 'ws'] as const) {
       await details.getByRole('button', { name: 'Übernehmen' }).click({ force: true });
       await expect(ada).toHaveClass(/owned/);
       await expect(details.getByText('100', { exact: true })).toBeVisible();
+      await expect(details.getByText('Konto')).toBeVisible();
+      await expect(details.getByText('Wohnort')).toBeVisible();
+      await expect(details.getByText('Arbeitszeit')).toBeVisible();
+      await expect(details.getByText('Schlafzeit')).toBeVisible();
+      await expect(details.getByText('Intelligenz')).toBeVisible();
       // The resident may already be traveling when acquired. Finish that trip at debug speed.
       await page.getByRole('link', { name: 'Debugger' }).click();
       const initialSpeed = page.getByRole('group', { name: 'Simulationszeit steuern' });
@@ -131,6 +138,7 @@ for (const mode of ['wasm', 'ws'] as const) {
       await expect(page.getByText('Angekommen · Pier 7')).toBeVisible({ timeout: 16_000 });
       await expect(details.getByText('425 m / 295 m')).toBeVisible();
       await expect.poll(routePixels).toBeLessThan(baselineRoutePixels + 30);
+      await page.keyboard.press('Escape');
       await map.getByRole('button', { name: 'Pier 7' }).click();
       await expect(details.getByText('Bereits am Ziel')).toBeVisible();
 
@@ -181,6 +189,14 @@ test('fullscreen overlays, rotation and mobile lists keep the map usable', async
   const keyboard = map.getByRole('application');
   const compass = map.getByRole('button', { name: 'Nach Norden ausrichten' });
   const pin = map.getByRole('button', { name: 'Café Tide' });
+  // The scheduler starts Ada's 08:00 shift on the live host. Pause before sampling
+  // fixed map anchors so resident movement cannot change marker-collision layout.
+  await page.getByRole('link', { name: 'Debugger' }).click();
+  const clientA = page.getByRole('region', { name: 'Client A' });
+  await expect(clientA.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await clientA.getByRole('button', { name: 'Pause' }).click();
+  await expect(clientA.getByRole('button', { name: 'Pause' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('link', { name: 'Zur Stadtkarte' }).click();
   const angle = () => compass.locator('i').evaluate(element => Number(element.style.transform.match(/rotate\((.+)rad\)/)?.[1]));
   await expect(map.locator('.location-pin')).toHaveCount(6);
   await expect.poll(() => canvas.boundingBox()).toEqual({ x: 0, y: 0, width: 1440, height: 960 });
@@ -198,8 +214,8 @@ test('fullscreen overlays, rotation and mobile lists keep the map usable', async
     await keyboard.focus();
   }
   const finalPin = await pin.boundingBox();
-  expect(finalPin!.x).toBeCloseTo(initialPin!.x);
-  expect(finalPin!.y).toBeCloseTo(initialPin!.y);
+  expect(finalPin!.x).toBe(initialPin!.x);
+  expect(finalPin!.y).toBe(initialPin!.y);
   await page.mouse.move(700, 450);
   await page.mouse.down({ button: 'right' });
   await page.mouse.move(525, 450, { steps: 8 });

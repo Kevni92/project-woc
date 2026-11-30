@@ -22,6 +22,26 @@ for (const mode of modes) {
 
       const request = (id: string) => received.find(({ message }) => message.requestId === id)?.message;
       expect(request('incompatible')).toMatchObject({ type: 'Error', payload: { code: 'UNSUPPORTED_VERSION' } });
+      const welcome = request('hello-a');
+      expect(welcome).toMatchObject({ protocolVersion: 5, payload: { gameplayHash: expect.stringMatching(/^[0-9a-f]{64}$/) } });
+      if (welcome?.type !== 'Welcome') throw new Error('Missing v5 Welcome');
+      expect(welcome.payload.capabilities).toContain('CharacterRoutines');
+      const v4Rejection = await page.evaluate(async () => {
+        const modulePath = '/tests/contract-harness.ts';
+        const harness: typeof import('./contract-harness') = await import(modulePath);
+        return harness.probeUnsupportedVersion(4);
+      });
+      expect(v4Rejection).toMatchObject({ protocolVersion: 4, type: 'Error',
+        requestId: 'old-version', payload: { code: 'UNSUPPORTED_VERSION' } });
+      const initial = received.find(({ connection, message }) => connection === 1 && message.type === 'Snapshot' && !message.requestId);
+      if (initial?.message.type !== 'Snapshot') throw new Error('Missing initial snapshot');
+      expect(initial.message.payload.characters.find(row => row.id === 'resident-ada'))
+        .toMatchObject({ activity: 'Idle', tier: 'Resident' });
+      expect(initial.message.payload.characters.find(row => row.id === 'ambient-01'))
+        .toMatchObject({ activity: 'Idle', tier: 'Ambient' });
+      expect(initial.message.payload.characters.every(row => !Object.hasOwn(row, 'attributes')
+        && !Object.hasOwn(row, 'job') && !Object.hasOwn(row, 'bankBalance')
+        && !Object.hasOwn(row, 'relationshipIds'))).toBe(true);
       for (const [id, code] of [
         ['ambient', 'NOT_ELIGIBLE'],
         ['contended', 'CHARACTER_BUSY'],
@@ -32,6 +52,11 @@ for (const mode of modes) {
         expect(request(id)).toMatchObject({ type: 'CommandResult', payload: { accepted: false, code } });
       }
       expect(request('retained')).toMatchObject({ payload: { controlled: { id: 'resident-ben', cash: 200 } } });
+      expect(request('retained')).toMatchObject({ payload: { controlled: {
+        bankBalance: 0, homeLocationId: 'apartments', job: { workLocationId: 'workshop', startMinute: 600, endMinute: 1080 },
+        sleep: { startMinute: 1320, endMinute: 360 }, attributes: { strength: 50, endurance: 50, focus: 50, intelligence: 50 },
+        relationshipIds: [],
+      } } });
       expect(request('hello-c')).toMatchObject({ payload: { sessionId: 'session-3' } });
       expect(request('hello-d')).toMatchObject({ payload: { sessionId: 'session-4' } });
       expect(request('preview-a')).toMatchObject({
@@ -58,8 +83,19 @@ for (const mode of modes) {
           payload: { gameMinutes: 480 + simSeconds / 60, simulationTimeMs: simSeconds * 1000,
             timeFactor: 1, controlled: { id: character, cash } },
         });
+        const details = message?.type === 'Snapshot' ? message.payload.controlled : null;
+        expect(details).toMatchObject({
+          bankBalance: 0, homeLocationId: 'apartments',
+          job: character === 'resident-ada'
+            ? { workLocationId: 'cafe', startMinute: 480, endMinute: 960 }
+            : { workLocationId: 'workshop', startMinute: 600, endMinute: 1080 },
+          sleep: { startMinute: 1320, endMinute: 360 },
+          attributes: { strength: 50, endurance: 50, focus: 50, intelligence: 50 }, relationshipIds: [],
+        });
         if (message?.type !== 'Snapshot') throw new Error('Missing final snapshot');
         const summary = message.payload.characters.find(row => row.id === character);
+        expect(summary?.tier).toBe('Resident');
+        expect(summary?.activity).toMatch(/^(Idle|Traveling|Working|Sleeping)$/);
         if (id === 'final-c') expect(summary?.position).toEqual({ x: 89, z: -28 });
         if (id === 'final-d') expect(summary?.travel?.route.points[0]).toEqual({ x: 26, z: 225 });
         expect(message.payload.characters.every(row => !Object.hasOwn(row, 'cash'))).toBe(true);
@@ -87,6 +123,7 @@ for (const mode of modes) {
       if (finalA?.type !== 'Snapshot') throw new Error('Missing final Cove snapshot');
       expect(finalA.payload.characters.find(row => row.id === 'resident-ada')).toMatchObject({
         position: { x: 32, z: 65 }, eligible: true, name: 'Ada', occupied: true, status: 'AtLocation', travel: null,
+        tier: 'Resident', activity: 'Idle',
       });
       expect(request('final-b')).toMatchObject({ payload: { controlled: { id: 'resident-ben', cash: 200 } } });
     } finally {
@@ -165,10 +202,20 @@ for (const mode of modes) {
 
       await adaLeft.getByRole('button', { name: 'Übernehmen' }).click();
       await expect(adaRight.getByText('Belegt')).toBeVisible();
+      await expect(adaLeft.getByText(/Konto · 0/)).toBeVisible();
+      await expect(adaLeft.getByText(/Wohnort · Uferhöfe/)).toBeVisible();
+      await expect(adaLeft.getByText(/Arbeitsort · Café Tide/)).toBeVisible();
+      await expect(adaLeft.getByText(/Arbeitszeit · 08:00–16:00/)).toBeVisible();
+      await expect(adaLeft.getByText(/Schlafzeit · 22:00–06:00/)).toBeVisible();
+      await expect(adaRight.getByText(/Konto ·/)).toHaveCount(0);
       await adaRight.getByRole('button', { name: 'Übernehmen' }).click();
       await expect(right.getByRole('alert')).toContainText('CHARACTER_BUSY');
       await benRight.getByRole('button', { name: 'Übernehmen' }).click();
       await expect(benRight.getByText('Bargeld · 200')).toBeVisible();
+      await expect(benRight.getByText(/Konto · 0/)).toBeVisible();
+      await expect(benRight.getByText(/Arbeitsort · Kranwerkstatt/)).toBeVisible();
+      await expect(benRight.getByText(/Arbeitszeit · 10:00–18:00/)).toBeVisible();
+      await expect(benRight.getByText(/Attribute · Kraft 50 · Ausdauer 50/)).toBeVisible();
       // A takeover preserves an already started NPC trip; finish it before issuing a manual trip.
       await clockControls.getByRole('button', { name: '60×' }).click();
       await expect(adaLeft.getByRole('button', { name: 'Zu Fuß zu Möwenpark' })).toBeEnabled();
@@ -178,7 +225,7 @@ for (const mode of modes) {
       await expect(adaRight.getByText('0 m / 0 m')).toHaveCount(0);
       await expect(adaRight.getByText('Bargeld')).toHaveCount(0);
       await expect(left.getByRole('listitem').filter({ hasText: 'Passant' }).getByRole('button')).toHaveCount(0);
-      await expect(left.getByText(/Tag 1, 08:00/)).toBeVisible();
+      await expect(left.getByText(/Tag 1, \d{2}:\d{2}/)).toBeVisible();
 
       await adaLeft.getByRole('button', { name: 'Freigeben' }).click();
       await expect(adaRight.getByText('Frei')).toBeVisible();

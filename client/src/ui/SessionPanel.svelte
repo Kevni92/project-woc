@@ -2,6 +2,7 @@
   import type { City } from '../render/city-data';
   import type { CommandResult, TimeFactor } from '../simulation/protocol';
   import type { ClientState, SimulationClient } from '../simulation/simulation-client';
+  import { activityLabel, formatMinute, tierLabel } from './map-projection';
 
   const { client, city, title }: { client: SimulationClient; city: City; title: string } = $props();
   let session: ClientState | undefined = $state();
@@ -48,6 +49,10 @@
     return minutes ? `${minutes} min ${String(seconds % 60).padStart(2, '0')} s` : `${seconds} s`;
   }
 
+  function locationName(id: string): string {
+    return city.locations.find(location => location.id === id)?.name ?? id;
+  }
+
   const timeFactors: readonly TimeFactor[] = [0, 1, 2, 5, 10, 60];
 </script>
 
@@ -91,15 +96,33 @@
     {/if}
     <ul class="characters" aria-label="Charaktere">
       {#each view.characters as character (character.id)}
-        {@const controlled = view.controlled?.id === character.id ? view.controlled : null}
+        {@const controlled = !session.synchronizing && view.controlled?.id === character.id ? view.controlled : null}
         {@const destination = city.locations.find(location => location.id !== controlled?.locationId)}
         <li aria-label={character.name}>
           <div>
             <strong>{character.name}</strong>
             <p>{character.position.x} m / {character.position.z} m ·
+              {activityLabel(character.activity)} · {tierLabel(character.tier)} ·
               {controlled ? 'Eigene Steuerung' : character.occupied ? 'Belegt' : character.eligible ? 'Frei' : 'Ambient'}
             </p>
-            {#if controlled}<p>Bargeld · {controlled.cash}</p>{/if}
+            {#if controlled}
+              <p>Bargeld · {controlled.cash} · Konto · {controlled.bankBalance ?? 'Nicht verfügbar'}</p>
+              <p>Wohnort · {controlled.homeLocationId ? locationName(controlled.homeLocationId) : 'Nicht verfügbar'}</p>
+              {#if controlled.job}
+                <p>Arbeitsort · {locationName(controlled.job.workLocationId)}
+                  · Arbeitszeit · {formatMinute(controlled.job.startMinute)}–{formatMinute(controlled.job.endMinute)}</p>
+              {:else}
+                <p>Arbeitsplan · {controlled.homeLocationId ? 'Kein Job' : 'Nicht verfügbar'}</p>
+              {/if}
+              <p>Schlafzeit · {controlled.sleep
+                ? `${formatMinute(controlled.sleep.startMinute)}–${formatMinute(controlled.sleep.endMinute)}` : 'Nicht verfügbar'}</p>
+              {#if controlled.attributes}
+                <p>Attribute · Kraft {controlled.attributes.strength} · Ausdauer {controlled.attributes.endurance}
+                  · Fokus {controlled.attributes.focus} · Intelligenz {controlled.attributes.intelligence}</p>
+              {/if}
+              <p>Beziehungen · {controlled.relationshipIds
+                .map(id => view.characters.find(candidate => candidate.id === id)?.name ?? id).join(', ') || 'Keine'}</p>
+            {/if}
             {#if controlled?.travel}
               <p>Unterwegs · {controlled.travel.locationId} · {formatDuration(controlled.travel.remainingMs)} simuliert
                 · {view.timeFactor ? formatDuration(controlled.travel.remainingMs / view.timeFactor) : 'pausiert'} real</p>

@@ -1,5 +1,5 @@
 import { decodeServer } from '../src/simulation/protocol';
-import { loadWorldPackage, worldPackageUrl, type WorldIdentity } from '../src/content/world-package';
+import { loadWorldPackage, worldPackageUrl, type LoadedWorldIdentity } from '../src/content/world-package';
 import type { ServerMessage } from '../src/simulation/protocol';
 import { SimulationClient } from '../src/simulation/simulation-client';
 import type { ClientState } from '../src/simulation/simulation-client';
@@ -20,7 +20,7 @@ const deliveries: Delivery[] = [];
 let factory: TransportFactory;
 let tick: (() => void) | undefined;
 let elapse: ((microseconds: number) => void) | undefined;
-let identity: WorldIdentity;
+let identity: LoadedWorldIdentity;
 
 export async function start(mode: Mode, url: string, slug: string, worldBase?: string): Promise<void> {
   const query = new URLSearchParams({ world: slug, ...(worldBase && { worldBase }) });
@@ -65,6 +65,29 @@ export async function apply(frame: Frame): Promise<void> {
 
 export function transcript(offset: number): Delivery[] {
   return deliveries.slice(offset);
+}
+
+export async function probeUnsupportedVersion(version: number): Promise<unknown> {
+  const transport = factory();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let resolveReply: (message: unknown) => void = () => {};
+  let rejectReply: (reason: Error) => void = () => {};
+  const response = new Promise<unknown>((resolve, reject) => {
+    resolveReply = resolve;
+    rejectReply = reject;
+  });
+  try {
+    await transport.open({
+      message: wire => resolveReply(JSON.parse(wire)),
+      closed: reason => rejectReply(reason ?? new Error('VERSION_PROBE_CLOSED')),
+    });
+    timer = setTimeout(() => rejectReply(new Error('VERSION_PROBE_TIMEOUT')), 5000);
+    transport.send(JSON.stringify({ protocolVersion: version, type: 'Hello', requestId: 'old-version', payload: {} }));
+    return await response;
+  } finally {
+    clearTimeout(timer);
+    transport.close();
+  }
 }
 
 export async function measurePreviews(locationId: string, samples: number) {

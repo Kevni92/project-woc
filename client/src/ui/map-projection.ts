@@ -1,13 +1,27 @@
-import type { CharacterSummary, Travel } from '../simulation/protocol';
+import type { CharacterSummary, ControlledCharacter, Travel } from '../simulation/protocol';
 import type { ClientState } from '../simulation/simulation-client';
 import type { Point } from '../render/city-data';
 
 export type MarkerKind = 'owned' | 'resident' | 'occupied' | 'ambient';
 
+export function activityLabel(activity: CharacterSummary['activity']): string {
+  return { Idle: 'Inaktiv', Traveling: 'Unterwegs', Working: 'Bei der Arbeit', Sleeping: 'Schlafend' }[activity];
+}
+
+export function tierLabel(tier: CharacterSummary['tier']): string {
+  return tier === 'Resident' ? 'Bewohner' : 'Passant';
+}
+
+export function formatMinute(minute: number): string {
+  return String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+}
+
 export interface CharacterMarker {
   readonly id: string;
   readonly name: string;
   readonly kind: MarkerKind;
+  readonly activity: CharacterSummary['activity'];
+  readonly tier: CharacterSummary['tier'];
   readonly position: Point;
   readonly travel: Travel | null;
 }
@@ -28,6 +42,8 @@ export function projectMap(session?: ClientState, pending = false) {
     id: character.id,
     name: character.name,
     kind: markerKind(character, controlled?.id),
+    activity: character.activity,
+    tier: character.tier,
     position: [character.position.x, character.position.z],
     travel: character.travel,
   }));
@@ -37,6 +53,7 @@ export function projectMap(session?: ClientState, pending = false) {
     simulationTimeMs: view?.simulationTimeMs,
     timeFactor: view?.timeFactor,
     controlled: markers.find(marker => marker.kind === 'owned'),
+    controlledData: (synchronizing ? null : view?.controlled) as ControlledCharacter | null | undefined,
     cash: controlled?.cash,
     travel: controlled?.travel,
     locationId: controlled?.locationId,

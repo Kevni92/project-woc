@@ -52,9 +52,9 @@ class GameplayLoaderTest(unittest.TestCase):
         self.edit_module("initial-state", lambda d: d["characters"][0].update(cash=321, position={"node": "access-cafe"}))
         frames = [
             {"op": "open", "connection": 1},
-            {"op": "send", "connection": 1, "message": {"protocolVersion": 4, "type": "Hello", "requestId": "hello", "payload": {}}},
-            {"op": "send", "connection": 1, "message": {"protocolVersion": 4, "type": "Command", "requestId": "acquire", "payload": {"action": "AcquireCharacter", "characterId": "resident-ada"}}},
-            {"op": "send", "connection": 1, "message": {"protocolVersion": 4, "type": "SnapshotRequest", "requestId": "snapshot", "payload": {}}},
+            {"op": "send", "connection": 1, "message": {"protocolVersion": 5, "type": "Hello", "requestId": "hello", "payload": {}}},
+            {"op": "send", "connection": 1, "message": {"protocolVersion": 5, "type": "Command", "requestId": "acquire", "payload": {"action": "AcquireCharacter", "characterId": "resident-ada"}}},
+            {"op": "send", "connection": 1, "message": {"protocolVersion": 5, "type": "SnapshotRequest", "requestId": "snapshot", "payload": {}}},
         ]
         result = subprocess.run([str(CLI), "--world", str(self.world)], input="".join(json.dumps(frame) + "\n" for frame in frames).encode(), capture_output=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))

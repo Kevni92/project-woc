@@ -1,5 +1,5 @@
 # Roadmap
-Status 29.11.2026: P0-001, P0-002, P1-001, P1-004, P1-005, P1-006, P1-007 und P1-008 sind implementiert und laut Aufgabenprotokollen getestet. Weitere Aufgaben sind geplant.
+Status 30.11.2026: P0-001, P0-002, P1-001, P1-004, P1-005, P1-006, P1-007 und P1-008 sind implementiert und laut Aufgabenprotokollen getestet. P1-002 Abschnitt 3 (Protokoll v5 und Clientprojektionen) ist umgesetzt; der World-Studio-Inspector bleibt offen. Weitere Aufgaben sind geplant.
 
 | ID | Ziel | Abnahmekriterium | Status |
 |---|---|---|---|
@@ -11,7 +11,7 @@ Status 29.11.2026: P0-001, P0-002, P1-001, P1-004, P1-005, P1-006, P1-007 und P1
 | [P1-006](../tasks/P1-006-osm-world-importer.md) | Geodatenimport | Offline-OSM, City-v3, Natural/Island; 1×1 und 5×5 km gemessen, dichter Ausschnitt am Byte-Limit | erledigt |
 | [P1-007](../tasks/P1-007-world-studio.md) | World Studio Karteneditor | Auswahl, Import, Vorschau, validierter Export und Spielstart | erledigt |
 | [P1-008](../tasks/P1-008-realtime-clock-motion.md) | Echtzeit und flüssige Bewegung | 1×-Uhr, Debug-Faktor, kontinuierliche Marker entlang Hostroute, native/WASM-Parität | erledigt |
-| [P1-002](../tasks/P1-002-character-routines.md) | Bewohner und Tagespläne | Datengetriebene Residents, Home/Job/Routine, Arbeit/Heimkehr; erster passender Inspector | in Arbeit; Daten, Loader und C++-Scheduler implementiert; Protokoll/Client/Inspector offen |
+| [P1-002](../tasks/P1-002-character-routines.md) | Bewohner und Tagespläne | Datengetriebene Residents, Home/Job/Routine, Arbeit/Heimkehr; erster passender Inspector | in Arbeit; Daten, Loader, C++-Scheduler, Protokoll v5 und Clientprojektionen implementiert; Inspector offen |
 | [P1-003](../tasks/P1-003-npc-behavior.md) | NPC-Verhalten | Einfache Entscheidungen, Ambient-Population, Messung; gemeinsame Actions | geplant |
 | P2.1 | Erster spielbarer Auftrag | Ort/Item/Activity, Kuriermission, Einkommen, Speichern/Laden; erste Content-Editoren | geplant |
 | P2.2 | Spielbarer Alltag | Shop, Essen/Trinken/Schlaf/Hygiene, einfacher wiederkehrender Lieferjob, erstes Reiseevent mit Timeout-Fallback | geplant |

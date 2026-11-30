@@ -222,12 +222,12 @@ test('projects only the current public characters and private control state', ()
         locationId: 'market', startTimeMs: 100, progressMm: 111, remainingMs: 112400,
         route: { distanceMm: 125000, durationMs: 112500, points: [{ x: 0, z: 0 }, { x: 89, z: -28 }],
           pointProgressMm: [0, 125000], edgeIds: ['path-market-01'] },
-      } },
+      }, bankBalance: 50, homeLocationId: 'apartments', job: null, sleep: null, attributes: null, relationshipIds: [] },
       characters: [
-        { id: 'ada', name: 'Ada', position: { x: 1, z: 0 }, eligible: true, occupied: true, status: 'Traveling', travel: null },
-        { id: 'ben', name: 'Ben', position: { x: 10, z: 4 }, eligible: true, occupied: false, status: 'Idle', travel: null },
-        { id: 'kim', name: 'Kim', position: { x: 20, z: 10 }, eligible: true, occupied: true, status: 'Idle', travel: null },
-        { id: 'npc', name: 'Passant', position: { x: 6, z: 2 }, eligible: false, occupied: false, status: 'Traveling', travel: null },
+        { id: 'ada', name: 'Ada', position: { x: 1, z: 0 }, eligible: true, occupied: true, status: 'Traveling', travel: null, activity: 'Traveling', tier: 'Resident' },
+        { id: 'ben', name: 'Ben', position: { x: 10, z: 4 }, eligible: true, occupied: false, status: 'Idle', travel: null, activity: 'Idle', tier: 'Resident' },
+        { id: 'kim', name: 'Kim', position: { x: 20, z: 10 }, eligible: true, occupied: true, status: 'Idle', travel: null, activity: 'Working', tier: 'Resident' },
+        { id: 'npc', name: 'Passant', position: { x: 6, z: 2 }, eligible: false, occupied: false, status: 'Traveling', travel: null, activity: 'Traveling', tier: 'Ambient' },
       ],
     },
   };
@@ -235,12 +235,15 @@ test('projects only the current public characters and private control state', ()
   expect(projected.markers.map(marker => marker.kind)).toEqual(['owned', 'resident', 'occupied', 'ambient']);
   expect(projected.controlled).toMatchObject({ id: 'ada', position: [1, 0] });
   expect(projected.markers[3].position).toEqual([6, 2]);
+  expect(projected.markers.map(marker => marker.activity)).toEqual(['Traveling', 'Idle', 'Working', 'Traveling']);
   expect(projected.markers.every(marker => !Object.hasOwn(marker, 'cash'))).toBe(true);
   expect(projected.cash).toBe(100);
+  expect(projected.controlledData).toMatchObject({ bankBalance: 50, homeLocationId: 'apartments' });
   expect(projected.travel?.remainingMs).toBe(112400);
   expect(projected.timeFactor).toBe(1);
   expect(projected.canCommand).toBe(true);
   expect(projectMap(state, true).canCommand).toBe(false);
+  expect(projectMap({ ...state, synchronizing: true }).controlledData).toBeNull();
   for (const unavailable of [
     { ...state, synchronizing: true }, { ...state, status: 'disconnected' } as const,
   ]) {

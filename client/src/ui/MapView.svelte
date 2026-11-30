@@ -5,7 +5,7 @@
   import type { CommandResult, RoutePreviewResult } from '../simulation/protocol';
   import type { ClientState, SimulationClient } from '../simulation/simulation-client';
   import MapViewport from './MapViewport.svelte';
-  import { formatClock, projectMap } from './map-projection';
+  import { activityLabel, formatClock, formatMinute, projectMap, tierLabel } from './map-projection';
   import type { MarkerKind } from './map-projection';
 
   type Selection = { kind: 'location' | 'building' | 'character'; id: string };
@@ -46,6 +46,9 @@
   const travelDestination = $derived(city.locations.find(location => location.id === projection.travel?.locationId));
   const arrivedAt = $derived(city.locations.find(location => location.id === projection.locationId));
   const districtName = (id: string) => city.districts.find(district => district.id === id)?.name;
+  const locationName = (id: string) => city.locations.find(location => location.id === id)?.name ?? id;
+  const controlledRelationships = $derived((projection.controlledData?.relationshipIds ?? []).map(id =>
+    session?.view?.characters.find(character => character.id === id)?.name ?? id));
   const meters = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
 
   function formatDuration(milliseconds: number): string {
@@ -184,7 +187,29 @@
       <p class="detail-meta">{markerLabels[marker.kind]}</p>
       <dl class="character-details">
         <div><dt>Position</dt><dd>{meters.format(marker.position[0])} m / {meters.format(marker.position[1])} m</dd></div>
-        {#if marker.kind === 'owned'}<div><dt>Bargeld</dt><dd>{projection.cash}</dd></div>{/if}
+        <div><dt>Aktivität</dt><dd>{activityLabel(marker.activity)}</dd></div>
+        <div><dt>Stufe</dt><dd>{tierLabel(marker.tier)}</dd></div>
+        {#if marker.kind === 'owned'}
+          {@const details = projection.controlledData}
+          <div><dt>Bargeld</dt><dd>{details?.cash ?? 'Nicht verfügbar'}</dd></div>
+          <div><dt>Konto</dt><dd>{details?.bankBalance ?? 'Nicht verfügbar'}</dd></div>
+          <div><dt>Wohnort</dt><dd>{details?.homeLocationId ? locationName(details.homeLocationId) : 'Nicht verfügbar'}</dd></div>
+          {#if details?.job}
+            <div><dt>Arbeitsort</dt><dd>{locationName(details.job.workLocationId)}</dd></div>
+            <div><dt>Arbeitszeit</dt><dd>{formatMinute(details.job.startMinute)}–{formatMinute(details.job.endMinute)}</dd></div>
+          {:else}
+            <div><dt>Arbeitsplan</dt><dd>{details?.homeLocationId ? 'Kein Job' : 'Nicht verfügbar'}</dd></div>
+          {/if}
+          <div><dt>Schlafzeit</dt><dd>{details?.sleep
+            ? `${formatMinute(details.sleep.startMinute)}–${formatMinute(details.sleep.endMinute)}` : 'Nicht verfügbar'}</dd></div>
+          {#if details?.attributes}
+            <div><dt>Kraft</dt><dd>{details.attributes.strength}</dd></div>
+            <div><dt>Ausdauer</dt><dd>{details.attributes.endurance}</dd></div>
+            <div><dt>Fokus</dt><dd>{details.attributes.focus}</dd></div>
+            <div><dt>Intelligenz</dt><dd>{details.attributes.intelligence}</dd></div>
+          {/if}
+          <div><dt>Beziehungen</dt><dd>{controlledRelationships.join(', ') || 'Keine'}</dd></div>
+        {/if}
       </dl>
       {#if marker.kind === 'owned'}
         <button class="detail-action" disabled={!projection.canCommand}

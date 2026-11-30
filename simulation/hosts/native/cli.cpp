@@ -59,7 +59,8 @@ int main(int argc, char** argv) {
     }
     try {
         auto world = woc::native::read_package(package);
-        woc::protocol::Endpoint endpoint(std::move(world.definition), world.revision, std::move(world.semantic_hash));
+        woc::protocol::Endpoint endpoint(std::move(world.definition), world.revision,
+            std::move(world.semantic_hash), std::move(world.gameplay_hash));
         return run(endpoint);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

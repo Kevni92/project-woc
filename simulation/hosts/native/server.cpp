@@ -30,7 +30,8 @@ class Peer;
 class Server {
 public:
     Server(asio::io_context& io, unsigned short port, bool manual_clock, woc::content::LoadedWorld world)
-        : endpoint_(std::move(world.definition), world.revision, std::move(world.semantic_hash)),
+        : endpoint_(std::move(world.definition), world.revision,
+              std::move(world.semantic_hash), std::move(world.gameplay_hash)),
           acceptor_(io, {asio::ip::address_v4::loopback(), port}), timer_(io), last_clock_(Clock::now()),
           realtime_(!manual_clock) {
         accept();

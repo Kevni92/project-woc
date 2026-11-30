@@ -1,8 +1,8 @@
 import Ajv from 'ajv';
-import serverSchema from '../../../protocol/server-v4.schema.json';
-import type { WorldIdentity } from '../content/world-package';
+import serverSchema from '../../../protocol/server-v5.schema.json';
+import type { LoadedWorldIdentity } from '../content/world-package';
 
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 export type Command =
   | { action: 'AcquireCharacter' | 'ReleaseCharacter'; characterId: string }
   | { action: 'MoveTo'; characterId: string; locationId: string }
@@ -26,6 +26,8 @@ export interface CharacterSummary {
   readonly position: Position;
   readonly status: 'Idle' | 'Traveling' | 'AtLocation';
   readonly travel: Travel | null;
+  readonly activity: 'Idle' | 'Traveling' | 'Working' | 'Sleeping';
+  readonly tier: 'Resident' | 'Ambient';
 }
 
 export interface Route {
@@ -50,6 +52,12 @@ export interface ControlledCharacter {
   readonly positionRevision: number;
   readonly locationId: string | null;
   readonly travel: Travel | null;
+  readonly bankBalance: number | null;
+  readonly homeLocationId: string | null;
+  readonly job: { readonly workLocationId: string; readonly startMinute: number; readonly endMinute: number } | null;
+  readonly sleep: { readonly startMinute: number; readonly endMinute: number } | null;
+  readonly attributes: { readonly strength: number; readonly endurance: number; readonly focus: number; readonly intelligence: number } | null;
+  readonly relationshipIds: readonly string[];
 }
 
 interface Projection {
@@ -83,7 +91,7 @@ interface ServerEnvelope {
 }
 
 export type ServerMessage = ServerEnvelope & (
-  | { type: 'Welcome'; requestId: string; payload: WorldIdentity & { sessionId: string; capabilities: string[] } }
+  | { type: 'Welcome'; requestId: string; payload: LoadedWorldIdentity & { sessionId: string; capabilities: string[] } }
   | { type: 'Snapshot'; payload: Projection }
   | { type: 'Delta'; payload: Projection & { baseRevision: number } }
   | { type: 'CommandResult'; requestId: string; payload: CommandResult }

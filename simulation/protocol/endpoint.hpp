@@ -22,7 +22,7 @@ using Deliveries = std::vector<Delivery>;
 // its deliveries are handed to the transport.
 class Endpoint {
 public:
-    Endpoint(WorldDefinition definition, unsigned world_revision, std::string semantic_hash);
+    Endpoint(WorldDefinition definition, unsigned world_revision, std::string semantic_hash, std::string gameplay_hash);
     void open(ConnectionId connection);
     [[nodiscard]] Deliveries close(ConnectionId connection);
     [[nodiscard]] Deliveries receive(ConnectionId connection, std::string_view message);
@@ -51,6 +51,7 @@ private:
     SimulationHost host_;
     const unsigned world_revision_;
     const std::string semantic_hash_;
+    const std::string gameplay_hash_;
     std::map<ConnectionId, Connection> connections_;
 };
 

@@ -4,7 +4,7 @@ Kartenbasiertes Browser-Crime-RPG mit eigenständig simulierter Welt. Inspiratio
 
 **Stand.** Breakwater und Cove sind als laufzeitladbare Kartenpakete verfügbar. P1-008 implementiert eine monotone Echtzeituhr mit 100-ms-Simulationstakt, gemeinsamem Debug-Zeitfaktor und Routenanimation entlang der Hostgeometrie. Der lokale OSM-Importer erzeugt City-v3-Pakete aus einem PBF, Landpolygonen und einer frei geformten Auswahl. World Studio stellt dafür eine eigenständige lokale Kartenoberfläche bereit. Karte und Debugger verwenden denselben autoritativen C++-Kern über den WebAssembly-Worker oder den nativen Loopback-WebSocket-Host. [P1-008-Abnahme](tasks/P1-008-realtime-clock-motion.md) · [Import und Messungen](tasks/P1-006-osm-world-importer.md) · [World Studio](tools/world-studio/README.md)
 
-P1-002 ist in Arbeit: Beide mitgelieferten Pakete laden Charakterdefinitionen und Startzustände aus Gameplay-Modulen. Modulfreie Bestandskarten bleiben im Legacy-Modus spielbar. Der autoritative Tagesplan-Scheduler l?uft im C++-Core; Aktivit?tsprojektion und Gameplay-Hash im Handshake sowie der Studio-Inspector folgen noch. [Paketformat](docs/architecture/world-package.md) · [P1-002](tasks/P1-002-character-routines.md)
+P1-002 bleibt offen: Daten-/Loader-Schnitt und C++-Scheduler sind implementiert. Abschnitt 3 ist mit Protokoll v5, Gameplay-Hash-Abgleich, öffentlichen Activity-/Tier- und privaten Charakterprojektionen sowie Kartenpopover und Debugger umgesetzt. Der World-Studio-Inspector bleibt offen und ist nicht Teil des aktuellen Schnitts. [Paketformat](docs/architecture/world-package.md) · [Protokoll](docs/architecture/protocol.md) · [P1-002](tasks/P1-002-character-routines.md)
 
 ## Lokal bauen und starten
 
@@ -99,7 +99,7 @@ npm --prefix client exec -- playwright install chromium
 npm --prefix client run test:e2e
 ```
 
-Die native CLI liest je Zeile einen Testframe mit `op` (`open`, `send`, `close`, `tick` oder `elapse`), bei `elapse` mit `microseconds`, optional `connection` und bei `send` mit dem Protokollobjekt `message`. Sie gibt pro Zeile ein JSON-Array der zugestellten Nachrichten aus. Die Paritätsprüfung vergleicht pro Paket dieselben Befehle und Zeitabschnitte über CLI, Worker und WebSocket. `tick` entspricht 100 ms realer Hostzeit unter dem bestätigten Faktor. Mit `--manual-clock-stdin` liest der native Server `tick` oder `elapse <microseconds>` von stdin; ohne Eingabe bleibt diese Testuhr stehen. [Protokoll v4](docs/architecture/protocol.md) · [P1-005](tasks/P1-005-world-package-loader.md)
+Die native CLI liest je Zeile einen Testframe mit `op` (`open`, `send`, `close`, `tick` oder `elapse`), bei `elapse` mit `microseconds`, optional `connection` und bei `send` mit dem Protokollobjekt `message`. Sie gibt pro Zeile ein JSON-Array der zugestellten Nachrichten aus. Die Paritätsprüfung vergleicht pro Paket dieselben Befehle und Zeitabschnitte über CLI, Worker und WebSocket. `tick` entspricht 100 ms realer Hostzeit unter dem bestätigten Faktor. Mit `--manual-clock-stdin` liest der native Server `tick` oder `elapse <microseconds>` von stdin; ohne Eingabe bleibt diese Testuhr stehen. [Protokoll v5](docs/architecture/protocol.md) · [P1-005](tasks/P1-005-world-package-loader.md)
 
 `npm --prefix client run test:e2e -- map-visual.spec.ts` erzeugt eigene Kartenaufnahmen mit der Host-Spielzeit 08:00 und 21:00 unter `client/test-results/`. Der Test deckt die Übersicht, die Nahsicht, einen 90°-Küstenblick, einen mobilen Kontext und die Zwei-Finger-Zoomgeste ab.
 

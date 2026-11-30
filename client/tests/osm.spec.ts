@@ -30,7 +30,7 @@ function routeWorld(page: Page, directory: string) {
 }
 
 const send = (type: string, requestId: string, payload = {}): Frame => ({
-  op: 'send', connection: 1, message: { protocolVersion: 4, type, requestId, payload },
+  op: 'send', connection: 1, message: { protocolVersion: 5, type, requestId, payload },
 });
 
 for (const slug of ['osm-fixture', 'osm-fixture-island', 'bremen-1km', 'bremen-nord-5km']) {

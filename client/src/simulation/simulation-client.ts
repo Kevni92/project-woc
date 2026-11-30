@@ -1,4 +1,4 @@
-import type { WorldIdentity } from '../content/world-package';
+import type { LoadedWorldIdentity } from '../content/world-package';
 import { decodeServer, PROTOCOL_VERSION } from './protocol';
 import type { Command, CommandResult, Request, RoutePreviewResult, ServerMessage, TimeFactor, View } from './protocol';
 import type { Transport, TransportFactory } from './transport';
@@ -36,7 +36,7 @@ export class SimulationClient {
   private readonly pending = new Map<string, PendingReply>();
   private readonly listeners = new Set<(state: ClientState) => void>();
 
-  constructor(private readonly factory: TransportFactory, private readonly world: WorldIdentity) {}
+  constructor(private readonly factory: TransportFactory, private readonly world: LoadedWorldIdentity) {}
 
   subscribe(listener: (state: ClientState) => void): () => void {
     this.listeners.add(listener);
@@ -180,9 +180,10 @@ export class SimulationClient {
     switch (message.type) {
       case 'Welcome':
         if (this.pending.get(requestId)?.expected === 'Welcome') {
-          const { worldId, worldSchemaVersion, worldRevision, semanticHash, capabilities } = message.payload;
+          const { worldId, worldSchemaVersion, worldRevision, semanticHash, gameplayHash, capabilities } = message.payload;
           if (worldId !== this.world.worldId || worldSchemaVersion !== this.world.worldSchemaVersion
-            || worldRevision !== this.world.worldRevision || semanticHash !== this.world.semanticHash) {
+            || worldRevision !== this.world.worldRevision || semanticHash !== this.world.semanticHash
+            || gameplayHash !== this.world.gameplayHash) {
             this.stop(new Error('INCOMPATIBLE_WORLD_PACKAGE'));
             return;
           }
@@ -192,6 +193,10 @@ export class SimulationClient {
           }
           if (!capabilities.includes('DebugTimeControl')) {
             this.stop(new Error('MISSING_DEBUG_TIME_CONTROL'));
+            return;
+          }
+          if (!capabilities.includes('CharacterRoutines')) {
+            this.stop(new Error('MISSING_CHARACTER_ROUTINES'));
             return;
           }
           this.publish({ ...this.state, sessionId: message.payload.sessionId });

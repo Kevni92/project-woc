@@ -51,7 +51,8 @@ EMSCRIPTEN_KEEPALIVE int woc_init(const char* manifest, std::size_t manifest_len
         if (characters_length) modules.emplace("characters", std::string(characters, characters_length));
         if (initial_state_length) modules.emplace("initial-state", std::string(initial_state, initial_state_length));
         auto loaded = load_world(parse_manifest({manifest, manifest_length}), {world, world_length}, std::nullopt, modules);
-        endpoint.emplace(std::move(loaded.definition), loaded.revision, std::move(loaded.semantic_hash));
+        endpoint.emplace(std::move(loaded.definition), loaded.revision,
+            std::move(loaded.semantic_hash), std::move(loaded.gameplay_hash));
         output.clear();
         return 0;
     } catch (const std::exception& error) {

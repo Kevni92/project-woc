@@ -1,6 +1,6 @@
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
-import schema from '../../protocol/client-v4.schema.json';
+import schema from '../../protocol/client-v5.schema.json';
 import { decodeServer, PROTOCOL_VERSION } from '../src/simulation/protocol';
 import type { ControlledCharacter, ServerMessage } from '../src/simulation/protocol';
 import { SimulationClient } from '../src/simulation/simulation-client';
@@ -9,10 +9,13 @@ import type { Transport, TransportListener } from '../src/simulation/transport';
 
 type Snapshot = Extract<ServerMessage, { type: 'Snapshot' }>;
 const character = {
-  id: 'resident-ada', name: 'Ada', eligible: true, occupied: false, position: { x: 0, z: 0 }, status: 'Idle', travel: null,
+  id: 'resident-ada', name: 'Ada', eligible: true, occupied: false, position: { x: 0, z: 0 }, status: 'AtLocation', travel: null,
+  activity: 'Idle', tier: 'Resident',
 } as const;
 const world = { worldId: 'p0-test-world', worldSchemaVersion: 2, worldRevision: 1, semanticHash: 'a'.repeat(64) };
-const welcome = { sessionId: 'session-1', ...world, capabilities: ['FootTravel', 'TimedTravel', 'DebugTimeControl'] };
+const gameplayHash = 'b'.repeat(64);
+const loadedWorld = { ...world, gameplayHash };
+const welcome = { sessionId: 'session-1', ...loadedWorld, capabilities: ['FootTravel', 'TimedTravel', 'DebugTimeControl', 'CharacterRoutines'] };
 const baseline: Snapshot['payload'] = {
   revision: 0, gameMinutes: 480, simulationTimeMs: 0, gameTimeMs: 28800000, timeFactor: 1,
   characters: [character], controlled: null,
@@ -24,6 +27,9 @@ const route = {
 const traveler: ControlledCharacter = {
   id: character.id, cash: 100, positionRevision: 2, locationId: null,
   travel: { locationId: 'market', startTimeMs: 0, progressMm: 66666, remainingMs: 52500, route },
+  bankBalance: 25, homeLocationId: 'apartments', job: { workLocationId: 'cafe', startMinute: 480, endMinute: 960 },
+  sleep: { startMinute: 1320, endMinute: 360 },
+  attributes: { strength: 40, endurance: 50, focus: 60, intelligence: 70 }, relationshipIds: [],
 };
 
 class TestTransport implements Transport {
@@ -67,7 +73,7 @@ function envelope(streamSeq: number) {
 
 async function connect() {
   const transport = new TestTransport();
-  const client = new SimulationClient(() => transport, world);
+  const client = new SimulationClient(() => transport, loadedWorld);
   let state: ClientState;
   client.subscribe(value => { state = value; });
   await client.connect();
@@ -77,7 +83,7 @@ async function connect() {
 describe('SimulationClient', () => {
   it('coalesces gaps, keeps the last consistent projection and replaces it with a snapshot', async () => {
     const { client, state, transport } = await connect();
-    const liveCharacter = { ...character, occupied: true, position: { x: 2.123, z: 0 }, status: 'Traveling',
+    const liveCharacter = { ...character, occupied: true, position: { x: 2.123, z: 0 }, status: 'Traveling', activity: 'Traveling',
       travel: traveler.travel } as const;
 
     transport.deliver({
@@ -100,16 +106,28 @@ describe('SimulationClient', () => {
     expect(state().synchronizing).toBe(false);
     expect(state().view?.characters).toEqual([liveCharacter]);
     expect(state().view?.controlled?.travel).toEqual(traveler.travel);
+    expect(state().view?.controlled).toMatchObject({ bankBalance: 25, homeLocationId: 'apartments' });
     expect(state().view?.snapshotSequence).toBe(6);
+    const workingCharacter = { ...character, activity: 'Working' } as const;
     transport.deliver({
       ...envelope(7), type: 'Delta',
-      payload: { ...baseline, baseRevision: 3, revision: 4, characters: [], gameMinutes: 481,
+      payload: { ...baseline, baseRevision: 3, revision: 4, characters: [workingCharacter], gameMinutes: 481,
         simulationTimeMs: 60000, gameTimeMs: 28860000 },
     });
     expect(state().view).toMatchObject({
       revision: 4, gameMinutes: 481, simulationTimeMs: 60000, gameTimeMs: 28860000, timeFactor: 1,
-      characters: [liveCharacter], controlled: null, snapshotSequence: 6,
+      characters: [workingCharacter], controlled: null, snapshotSequence: 6,
     });
+    expect(state().view?.characters[0].activity).toBe('Working');
+    const ben: ControlledCharacter = { ...traveler, id: 'resident-ben', cash: 200, positionRevision: 5,
+      locationId: 'apartments', travel: null, bankBalance: 10, homeLocationId: 'ben-home', job: null,
+      sleep: null, attributes: null, relationshipIds: ['resident-ada'] };
+    transport.deliver({ ...envelope(8), type: 'Delta',
+      payload: { ...baseline, baseRevision: 4, revision: 5, controlled: ben, characters: [] } });
+    expect(state().view?.controlled).toEqual(ben);
+    transport.deliver({ ...envelope(9), type: 'Delta',
+      payload: { ...baseline, baseRevision: 5, revision: 6, controlled: null, characters: [] } });
+    expect(state().view?.controlled).toBeNull();
     await client.disconnect();
   });
 
@@ -169,10 +187,12 @@ describe('SimulationClient', () => {
     [{ worldSchemaVersion: 1 }, 'INVALID_SERVER_MESSAGE'],
     [{ worldRevision: 2 }, 'INCOMPATIBLE_WORLD_PACKAGE'],
     [{ semanticHash: 'b'.repeat(64) }, 'INCOMPATIBLE_WORLD_PACKAGE'],
+    [{ gameplayHash: 'c'.repeat(64) }, 'INCOMPATIBLE_WORLD_PACKAGE'],
     [{ capabilities: [] }, 'MISSING_FOOT_TRAVEL'],
     [{ capabilities: ['FootTravel'] }, 'MISSING_DEBUG_TIME_CONTROL'],
+    [{ capabilities: ['FootTravel', 'TimedTravel', 'DebugTimeControl'] }, 'MISSING_CHARACTER_ROUTINES'],
   ])('rejects incompatible Welcome data before accepting the snapshot', async (changes, code) => {
-    const client = new SimulationClient(() => new TestTransport({ ...welcome, ...changes }), world);
+    const client = new SimulationClient(() => new TestTransport({ ...welcome, ...changes }), loadedWorld);
     let state: ClientState | undefined;
     client.subscribe(value => { state = value; });
     await expect(client.connect()).rejects.toThrow(code);
@@ -182,7 +202,7 @@ describe('SimulationClient', () => {
 
 it('validates movement messages and rejects client-supplied progress or legacy envelopes', () => {
   const validate = new Ajv().compile(schema);
-  const request = { protocolVersion: 4, type: 'Command', requestId: 'r',
+  const request = { protocolVersion: 5, type: 'Command', requestId: 'r',
     payload: { action: 'MoveTo', characterId: character.id, locationId: 'market' } };
   expect(validate(request)).toBe(true);
   expect(validate({ ...request, payload: { ...request.payload, durationMs: 1 } })).toBe(false);
