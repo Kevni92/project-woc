@@ -1,0 +1,91 @@
+name: woc-geo
+
+x-python-tool: &python-tool
+  image: woc-geo-tools:local
+  build:
+    context: .
+    dockerfile: Dockerfile
+  networks:
+    - private
+  depends_on:
+    db:
+      condition: service_healthy
+  secrets:
+    - woc_geo_dev_owner_dsn
+    - woc_geo_test_owner_dsn
+    - woc_geo_test_writer_dsn
+    - woc_geo_test_reader_dsn
+  environment:
+    WOC_GEO_DEV_DSN_FILE: /run/secrets/woc_geo_dev_owner_dsn
+    WOC_GEO_TEST_OWNER_DSN_FILE: /run/secrets/woc_geo_test_owner_dsn
+    WOC_GEO_TEST_WRITER_DSN_FILE: /run/secrets/woc_geo_test_writer_dsn
+    WOC_GEO_TEST_READER_DSN_FILE: /run/secrets/woc_geo_test_reader_dsn
+    WOC_GEO_TEST_DSN_FILE: /run/secrets/woc_geo_test_owner_dsn
+  profiles:
+    - tools
+
+services:
+  db:
+    image: postgis/postgis@sha256:1ac10b2551ba84ae05db8e7da477afcd0a3fede99bcb7705da2ee157390cb095
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+      - owner_password
+      - writer_password
+      - reader_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init/001_bootstrap.sh:/docker-entrypoint-initdb.d/001_bootstrap.sh:ro
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  cli:
+    <<: *python-tool
+    entrypoint: ["python", "db/migrate.py"]
+
+  test:
+    <<: *python-tool
+    entrypoint: ["python", "-m", "unittest"]
+    command: ["discover", "-s", "tests", "-v"]
+    environment:
+      WOC_GEO_TEST_OWNER_DSN_FILE: /run/secrets/woc_geo_test_owner_dsn
+      WOC_GEO_TEST_WRITER_DSN_FILE: /run/secrets/woc_geo_test_writer_dsn
+      WOC_GEO_TEST_READER_DSN_FILE: /run/secrets/woc_geo_test_reader_dsn
+      WOC_GEO_DEV_DSN_FILE: /run/secrets/woc_geo_dev_owner_dsn
+      WOC_GEO_VERIFY_MARKER: "0"
+
+networks:
+  private:
+    name: woc-geo_private
+    internal: true
+
+volumes:
+  pgdata:
+    name: woc-geo_pgdata
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password
+  owner_password:
+    file: ./secrets/owner_password
+  writer_password:
+    file: ./secrets/writer_password
+  reader_password:
+    file: ./secrets/reader_password
+  woc_geo_dev_owner_dsn:
+    file: ./secrets/woc_geo_dev_owner_dsn
+  woc_geo_test_owner_dsn:
+    file: ./secrets/woc_geo_test_owner_dsn
+  woc_geo_test_writer_dsn:
+    file: ./secrets/woc_geo_test_writer_dsn
+  woc_geo_test_reader_dsn:
+    file: ./secrets/woc_geo_test_reader_dsn

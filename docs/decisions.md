@@ -46,6 +46,7 @@
 | D041 | VORGABE | 30.11.2026: Globale Geografie über PostgreSQL/PostGIS, vorab importierte Regionen und dynamische Bereitstellung durch einen World Service. GEO-000 beginnt mit Rheinland-Pfalz. Die frühere Zurückstellung großer Welten in D010 gilt für diese Infrastruktur nicht mehr. Vorhandene World Packages und Native/WASM bleiben während der Migration funktionsfähig. |
 | D042 | ENTWURF | 30.11.2026: Regionale Snapshots mit gemeinsamem Datenstand, stabile OSM-Identität mit Feature-Layer, atomar aktivierter Lese-Release und getrennte Speicherung von Originalgeografie, Overrides und Spielstand. Erste Weitergabe als begrenzte GeoJSON-XYZ-Kacheln. Versions- und Integrationsvertrag in [Globale Spielwelt](architecture/global-world.md). |
 | D043 | IMPLEMENTIERT | 30.11.2026: GEO-000 hat einen isolierten Rheinland-Pfalz-Vollimport mit osm2pgsql Flex und eine separate deterministische Breakwater-Datenbank ausgeführt. Persistenz, GiST-Abfragen und Referenzqualität sind im [Messbericht](analysis/global-world-spike.md) dokumentiert. PostGIS-Produktionsschema, Publikation und World Service sind GEO-Folgetasks. |
+| D044 | IMPLEMENTIERT | 30.11.2026: GEO-001 richtet getrennte lokale PostGIS-Datenbanken mit identischer checksummierter Migration, eigenem Owner sowie begrenzten Writer-/Reader-Rechten ein. `woc-geo_pgdata` ist vom GEO-000-Spike-Volume getrennt. Testbefunde und Grenzen stehen in [GEO-001](../tasks/GEO-001-postgis-foundation.md); Datenimport und World Service bleiben Folgetasks. |
 
 ## Offene GEO-Fragen
 

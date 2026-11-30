@@ -1,6 +1,6 @@
 # GEO-001 — Isolierte Datenbanken und gemeinsames Schema
 
-**Status** geplant. **Abhängigkeit** [GEO-000](GEO-000-infrastructure-spike.md). [Vertrag](../docs/architecture/global-world.md)
+**Status** erledigt am 30.11.2026. **Abhängigkeit** [GEO-000](GEO-000-infrastructure-spike.md). [Vertrag](../docs/architecture/global-world.md)
 
 ## Ziel und Umfang
 
@@ -32,3 +32,20 @@ Zwei projektlokale PostGIS-Datenbanken, ein identischer Migrationspfad und ein g
 - Frischer Compose-Start, beide DBs migrieren, nochmals migrieren und gleicher Katalog der Fachtabellen anhand eines sortierten Schema-Dumps ohne Owner/ACL. PostGIS und alle Indizes im Katalog nachweisbar.
 - Negativtests für fremden Test-DSN, ungültigen SRID, Duplikat, FK und Rollback einer fehlerhaften Migration. DB-Leser kann die Release-Tabelle abfragen, keine Quelltabellen, weder schreiben noch DDL ausführen.
 - Markerzeile in eigener Testtransaktion, nach Compose-Neustart mit demselben Volume noch vorhanden. Keine mutierende Operation auf externe Ressourcen, kein veröffentlichter DB-Port.
+
+## Abnahme
+
+- [x] Frischer Start des Compose-Projekts `woc-geo`; `woc_geo_dev` und `woc_geo_test` mit demselben Migrationspfad initialisiert und beide Migrationen wiederholt ausgeführt.
+- [x] Schema-only-Dumps mit `pg_dump --no-owner --no-privileges` verglichen. Nach Ausschluss der pro Dump zufälligen `\restrict`-/`\unrestrict`-Zeilen sind beide 389 Zeilen lang und haben denselben SHA-256: `ed3f40e14d099479cd89324201330f24e4a650a70e1446263d8206f024145748`.
+- [x] PostGIS 3.6.4 und 13 Geo-Indizes in jeder Datenbank katalogisiert; GiST für `source_feature.geom` und `release_feature.geom`, B-Tree für `(release_id, layer, id)`.
+- [x] `unittest`: 15/15 erfolgreich, einschließlich fremdem Test-DSN, SRID, Duplikat, FK, fehlerhaftem Migrations-Rollback, Hashabweichung, entfernter Migration und Leser-/Schreiberrechten.
+- [x] Markerzeile im Testlauf committet, Compose-Datenbank mit demselben Volume neu gestartet und die 15 Tests mit `WOC_GEO_VERIFY_MARKER=1` erneut erfolgreich ausgeführt.
+- [x] Compose-Konfiguration ohne veröffentlichten DB-Port; privates internes Netzwerk. Das bestehende GEO-000-Volume `woc-geo-000_pgdata` blieb separat und vorhanden.
+
+## Ergebnis
+
+- Implementiert: `tools/geo/compose.yaml`, lokaler Python-Tool-Container, Bootstrap der beiden Datenbanken und Rollen über lokale Secret-Dateien, checksummierte transaktionale Migration sowie gemeinsames PostGIS-Schema und `unittest`-Suite.
+- Beide Datenbanken verwenden PostGIS `3.6.4`. Die wiederholte Migration meldete jeweils „keine Migration offen“. Die Migrationshistorie registriert Dateiname und SHA-256; geänderte oder entfernte Migrationen werden abgewiesen.
+- Die Writer-/Reader-Rechte und PUBLIC-Widerrufe werden durch DB-Tests geprüft. `world_content` und `gameplay` bleiben leer.
+- Das neue GEO-001-Volume heißt `woc-geo_pgdata`. Das GEO-000-Volume wurde weder eingebunden noch gestartet, geändert oder gelöscht; `docker volume inspect` zeigte es vor und nach der Umsetzung weiterhin unter `woc-geo-000_pgdata`.
+- DB-Tests liefen ausschließlich über die Compose-internen Test-DSNs für `woc_geo_test`; Dev-DSN wird nur im Negativtest auf Abweisung geprüft. Geo-Datenimport, HTTP, Spiel und Studio blieben unberührt.
