@@ -139,6 +139,43 @@ Invoke-RestMethod http://127.0.0.1:8780/v1/world
 
 Der Service-Container hängt am internen Datenbanknetz und zusätzlich an einem eigenen Compose-Bridge-Netz für die lokale Portweiterleitung. Er erhält nur Dev- und Test-Reader-DSNs. Tests und Messungen für Breakwater, Rheinland-Pfalz, HTTP-p50/p95, Antwortgrößen und layerreduzierte Abfragen stehen in [GEO-006](../../tasks/GEO-006-world-service.md).
 
+## Separate Browser-Vorschau (GEO-007)
+
+Die Vorschau ist eine eigenständige Vite-App. Sie verändert weder die World-Service-HTTP-Schnittstelle noch den Spielclient oder dessen Three.js-Renderer. Vite bindet an Loopback und leitet `/v1` unverändert an den bestehenden Dienst weiter. Es werden keine externen Kartenkacheln geladen.
+
+In PowerShell zuerst im Repository-Stamm den vorhandenen Service starten:
+
+```powershell
+docker --context desktop-linux compose -f tools/geo/compose.yaml --profile service up -d --build --wait world-service
+```
+
+Danach in einem zweiten PowerShell-Fenster die Vorschau starten:
+
+```powershell
+Set-Location tools/geo/preview
+npm ci
+npm run dev
+```
+
+Die lokale URL ist **http://127.0.0.1:5173/**. Standardmäßig öffnet sich Mainz. Andere Orte lassen sich direkt per URL wählen:
+
+- Mainz: `http://127.0.0.1:5173/?lon=8.2711&lat=49.9990&zoom=15`
+- Haßloch: `http://127.0.0.1:5173/?lon=8.2589&lat=49.3622&zoom=15`
+- Daun: `http://127.0.0.1:5173/?lon=6.8294&lat=50.1975&zoom=15`
+
+Bei jedem abgeschlossenen Pan oder Zoom fixiert die App die beim Start entdeckte Release-ID und fragt die Mittelpunktkachel samt gültigen Nachbarn der Zoomstufe `clamp(floor(zoom), 10, 18)` ab. Fertige Kacheln erscheinen einzeln, Antworten vorheriger Ansichten werden abgebrochen und verworfen. Bis zu 32 erfolgreiche Antworten liegen als LRU-Cache im Browser. `TILE_TOO_DENSE` zeigt einen Zoomhinweis; bei anderen Fehlern löst eine Kartenbewegung einen neuen Versuch aus. Die Quellenangabe aus Discovery bleibt am Kartenrand sichtbar.
+
+Build- und Browser-Abnahmetests aus `tools/geo/preview`:
+
+```powershell
+npm run build
+npm test
+```
+
+Playwright verwendet lokale Antworten im vorhandenen HTTP-Vertragsformat; die im GEO-007-Abnahmeprotokoll verlinkten Screenshots stammen dagegen aus der echten Loopback-Vorschau mit dem aktiven Rheinland-Pfalz-Release.
+
+Am 30.11.2026 lief die Vorschau in Mainz, Haßloch und Daun je mit neun erfolgreichen Zoom-15-Kacheln. Gebäude, Straßen, Wege und Gewässer wurden in allen drei Ausschnitten dargestellt. Die echten Screenshots und die Layer-Summen liegen im [GEO-007-Abnahmeprotokoll](../../tasks/GEO-007-world-preview.md#tests-und-abnahme): [Mainz](preview/screenshots/mainz.png), [Haßloch](preview/screenshots/hassloch.png), [Daun](preview/screenshots/daun.png). Bei Zoom 10 wurden zusätzlich echte `TILE_TOO_DENSE`- und `WORLD_UNAVAILABLE`-Antworten beobachtet; Einzelheiten und Kachelgrenzenbefund stehen ebenfalls im Abnahmeprotokoll.
+
 ## Tests
 
 ```powershell
