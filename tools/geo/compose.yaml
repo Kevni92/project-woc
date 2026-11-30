@@ -65,6 +65,37 @@ services:
       WOC_GEO_DEV_DSN_FILE: /run/secrets/woc_geo_dev_owner_dsn
       WOC_GEO_VERIFY_MARKER: "0"
 
+  geo-import:
+    <<: *python-tool
+    entrypoint: ["python", "import/region_db.py"]
+    secrets:
+      - postgres_password
+      - woc_geo_dev_owner_dsn
+      - woc_geo_test_owner_dsn
+    environment:
+      WOC_GEO_POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      WOC_GEO_DEV_DSN_FILE: /run/secrets/woc_geo_dev_owner_dsn
+      WOC_GEO_TEST_OWNER_DSN_FILE: /run/secrets/woc_geo_test_owner_dsn
+    profiles:
+      - tools
+      - import
+
+  osm2pgsql:
+    image: iboates/osm2pgsql@sha256:dc176e9c58cef8dc1ff70c9b3aeb2e680eadeb1f08c6d3ddb17263555221e7be
+    entrypoint: ["/bin/sh", "/app/import/osm2pgsql-entrypoint.sh"]
+    volumes:
+      - ./import:/app/import:ro
+    networks:
+      - private
+    secrets:
+      - owner_password
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: woc_geo_owner
+    profiles:
+      - import
+
 networks:
   private:
     name: woc-geo_private

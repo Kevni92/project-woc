@@ -1,4 +1,4 @@
-# GEO-001 — PostGIS-Basis
+# Geo-Tools — PostGIS, Breakwater und OSM-Import
 
 Dieses lokale Compose-Projekt stellt `woc_geo_dev` und `woc_geo_test` mit demselben PostGIS-Schema bereit. Es veröffentlicht keinen Datenbank-Port. `cli` und `test` laufen nur im internen Compose-Netz und verbinden sich über getrennte, explizite DSN-Dateien.
 
@@ -62,6 +62,31 @@ docker --context desktop-linux compose -f tools/geo/compose.yaml --profile tools
 
 Der Aufruf gibt die stabile Batch-ID und sortierte Counts aller Layer sowie der Navigationsknoten und -wege aus. Ein identischer Batch wird ohne weitere Inserts bestätigt; abweichende Zeilen unter derselben Identität brechen ab. Es gibt keine Adressgenerierung, keine Relationsdaten und keine Verbindung zu `woc_geo_dev`.
 
+## Regionaler OSM-Flex-Import (GEO-003)
+
+`import/import_region.py` prüft Größe, SHA-256, Manifest-v1-Felder und die Zeit-, Feed-URL- und Sequenzwerte aus dem PBF-Header. Das Manifest [Rheinland-Pfalz, Datenstand 2026-11-29](import/manifests/rheinland-pfalz-2026-11-29.json) referenziert das lokal von GEO-000 bereitgestellte Artefakt; die CLI lädt keine Dateien aus dem Internet.
+
+Der Aufruf läuft auf dem Host mit Python 3.11, `osmium==4.3.0` und Docker Compose. Die `geo-import`- und `osm2pgsql`-Profile verbinden sich nur mit dem Dienst `db` des expliziten Compose-Projekts `woc-geo`. Für jeden neuen Batch entsteht dort eine separate Datenbank `woc_geo_stage_<zufällige 12 Hexzeichen>`. `geo_middle` und `geo_flex` bleiben getrennte Schemas. Der osm2pgsql-Container verwendet das digest-gepinnte Image und die festen Optionen `--create --slim --middle-schema=geo_middle --prefix=woc --output=flex --cache=768 --number-processes=2`.
+
+Beispiel aus dem Repository-Stamm in PowerShell:
+
+```powershell
+py -3.11 -m venv build/geo-import-venv
+& 'build/geo-import-venv/Scripts/python.exe' -m pip install -r tools/geo/requirements-host.txt
+$env:WOC_GEO_DEV_DSN_FILE = (Resolve-Path 'tools/geo/secrets/woc_geo_dev_owner_dsn').Path
+$geoPbf = Join-Path $env:LOCALAPPDATA 'ProjectWOC/GEO-000/rheinland-pfalz-latest.osm.pbf'
+& 'build/geo-import-venv/Scripts/python.exe' tools/geo/import/import_region.py `
+    --pbf $geoPbf `
+    --manifest tools/geo/import/manifests/rheinland-pfalz-2026-11-29.json `
+    --dsn WOC_GEO_DEV_DSN_FILE
+```
+
+Eine erfolgreiche Zielübernahme kopiert Flex-Projektionen mit binärem PostgreSQL-COPY aus der Staging-Datenbank in **eine** Zieltransaktion. Erst nach dem Commit entfernt die CLI genau die von diesem Lauf angelegte Staging-Datenbank. Bei Import-, Prüf- oder COPY-Fehlern bleibt der Staging-Name in der Fehlermeldung zur Diagnose erhalten; es gibt keinen Cleanup-Aufruf für vorhandene Batches oder andere Datenbanken. Das persistente Compose-Volume wird nicht entfernt.
+
+Die Projektion enthält vollständige OSM-Tags und WGS84-Geometrien in `address, building, landuse, path, poi, road, transport, water`. Routingways behalten ihre Knoten-ID-Folge. Die CLI liest deren Knotenpositionen und Knotenmitglieder ausgewählter Relationen aus dem osm2pgsql-Middle, ergänzt markierte Knotentags aus Flex und speichert IDs als Dezimaltext. Unvollständige Wege werden ausgeschlossen und gezählt; unvollständige Relationen behalten ihr vollständiges, geordnetes Mitgliedsarray und werden gezählt.
+
+Jeder Layer erhält Diagnosewerte für Flex-Ausgabe, NULL-, Leer-, ungültige und doppelte Zeilen sowie Übernahme. Dazu kommen Routingreferenzen, Datenbankgrößen und während osm2pgsql im 5-Sekunden-Takt erfasste Container-Speicherstände. Ein identischer Batch prüft die unveränderlichen Manifestmetadaten und liefert die gespeicherten Counts/Diagnosen ohne zusätzliche Zeilen. Abweichende Metadaten mit derselben Batch-ID werden zurückgewiesen.
+
 ## Tests
 
 ```powershell
@@ -78,3 +103,14 @@ docker --context desktop-linux compose -f tools/geo/compose.yaml --profile tools
 ```
 
 Beim zweiten Testlauf wird der Marker nur gelesen. Compose darf ohne `-v` beendet werden; das Volume bleibt so für lokale Wiederholungen erhalten.
+
+Die GEO-003-PBF-Integrationstests erzeugen in einem temporären Verzeichnis einen kleinen synthetischen PBF mit erzwungenen Feed-Headern und führen ihn durch dieselbe CLI und das gepinnte osm2pgsql-Image. Sie laufen mit dem Host-Virtualenv aus dem GEO-003-Abschnitt und setzen `WOC_GEO_TEST_OWNER_DSN_FILE` auf die lokale Datei `tools/geo/secrets/woc_geo_test_owner_dsn`. Die Test-Batches werden nach jedem Test aus `woc_geo_test` entfernt; die Breakwater-Fixture bleibt bestehen.
+
+Host-Integrationstests aus dem Repository-Stamm in PowerShell ausführen:
+
+```powershell
+$env:WOC_GEO_OSM_IMPORT_TESTS = '1'
+$env:WOC_GEO_TEST_OWNER_DSN_FILE = (Resolve-Path 'tools/geo/secrets/woc_geo_test_owner_dsn').Path
+& 'build/geo-import-venv/Scripts/python.exe' -m unittest tools.geo.tests.test_osm_import -v
+Remove-Item Env:WOC_GEO_OSM_IMPORT_TESTS, Env:WOC_GEO_TEST_OWNER_DSN_FILE
+```

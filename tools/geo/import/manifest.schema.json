@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://project-woc.invalid/schemas/geo-import-manifest-v1.json",
+  "title": "WOC regional OSM import manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "regionId",
+    "sourceUrl",
+    "sha256",
+    "sizeBytes",
+    "dataAsOf",
+    "replicationUrl",
+    "replicationSequence",
+    "license",
+    "manifestVersion"
+  ],
+  "properties": {
+    "regionId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "sourceUrl": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "sizeBytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "dataAsOf": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "replicationUrl": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://"
+    },
+    "replicationSequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "license": {
+      "const": "ODbL-1.0"
+    },
+    "manifestVersion": {
+      "const": 1
+    }
+  }
+}

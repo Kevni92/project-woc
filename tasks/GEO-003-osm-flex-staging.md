@@ -1,6 +1,6 @@
 # GEO-003 — Isolierter Flex-Import und geprüfter Batch
 
-**Status** geplant. **Abhängigkeit** [GEO-001](GEO-001-postgis-foundation.md). [Spike und Klassifikation](../docs/analysis/global-world-spike.md)
+**Status** IMPLEMENTIERT und abgenommen am 30.11.2026. **Abhängigkeit** [GEO-001](GEO-001-postgis-foundation.md). [Spike und Klassifikation](../docs/analysis/global-world-spike.md)
 
 ## Ziel und Umfang
 
@@ -17,6 +17,23 @@ Ein PBF als vollständigen, überprüften Geo-Snapshot für genau eine Region la
 
 ## Tests und Abnahme
 
-- Generiere eine kleine PBF-Fixture mit allen Layern, Adressinterpolation, Barriere, Mehrfachrolle, Multipolygon mit Loch, fehlender Referenz, Kreisverkehr, Restriction mit via-Node und unterschiedlichem Layer zweier kreuzender Wege. Erzwinge die drei Feed-Metadaten im Test-PBF.
-- Verifiziere SRID/Counts/Geometrietyp, unveränderte IDs/Tags, geordnete Wegknoten und Relationsrollen. Capture der Ausschlussdiagnosen und Vergleich bei erneutem Import. Teste fehlerhaften SHA, fehlenden Header, Dual-Run derselben Batch-ID und Rollback bei Copy-Fehler.
-- Ein echter Rheinland-Pfalz-Batch samt Diagnose lässt sich aus lokal bereitgestelltem, verifiziertem PBF in `woc_geo_dev` übernehmen. Die automatisierten Tests laufen mit synthetischen Daten und verlangen keinen regionalen PBF.
+- [x] Kleine PBF-Fixture mit allen Layern, Adressinterpolation, Barriere, Mehrfachrolle, Multipolygon mit Loch, fehlender Referenz, Kreisverkehr, Restriction mit via-Node und kreuzenden Wegen; die Feed-Metadaten werden im Test-PBF erzwungen.
+- [x] SRID/Counts/Geometrietyp, IDs/Tags, geordnete Wegknoten und Relationsrollen, Ausschlussdiagnosen, Wiederholung, fehlerhafter SHA, fehlender Header, paralleler Batch-Aufruf, doppelte Flex-Schlüssel und COPY-Rollback geprüft.
+- [x] Verifizierter Rheinland-Pfalz-Batch samt Diagnose in `woc_geo_dev` übernommen. Der reale Import wurde erneut aufgerufen; er lieferte `already-imported` mit identischer Batch-ID und Counts.
+
+## Umsetzung und Messergebnisse
+
+- Das GEO-000-Artefakt `rheinland-pfalz-latest.osm.pbf` (Datenstand `2026-11-29T21:21:19Z`, 277.174.648 Byte, SHA-256 `3b044a6fd51d3f1a77d94ac1be5f33cee5664d26955e9203b33396d4beeaf83e`, Replikationssequenz 4979) wurde vor dem Import gegen Manifest und PBF-Header verifiziert. Ziel war ausschließlich `woc_geo_dev`; der Batch ist `c8ce146183ef4c3df1c464e0fb49e94fec02978272b32fb88e50447f0cf8eba8`.
+- osm2pgsql 2.3.0 mit dem im Compose-Profil gepinnten Image `iboates/osm2pgsql@sha256:dc176e9c58cef8dc1ff70c9b3aeb2e680eadeb1f08c6d3ddb17263555221e7be` las 26.527.134 Nodes, 4.100.817 Ways und 48.829 Relations. Der gemessene osm2pgsql-Compose-Lauf einschließlich Containerstart dauerte 621.094 ms; osm2pgsql selbst meldete 616 s. Die Ende-zu-Ende-Pipeline bis nach Prüfung, COPY und Commit (vor dem anschließenden Staging-Cleanup) dauerte 1.569.984 ms (26 min 10 s).
+- Im Batch liegen 5.858.267 Features: address 1.367.847, building 2.349.072, landuse 427.631, path 516.963, poi 432.047, road 411.901, transport 271.029 und water 81.777. Von 5.858.351 Flex-Zeilen wurden 84 mit NULL-Geometrie ausgeschlossen (address 1, landuse 4, poi 5, transport 74); leere/ungültige Geometrien und doppelte Schlüssel: 0.
+- Routing-Topologie: 6.440.046 Nodes, 947.225 Ways und 24.206 Relations übernommen. Kein Way fehlte ein Knoten oder hatte ungültige Geometrie; alle 947.225 Weggeometrien hatten gleich viele Punkte wie die geordnete `node_refs`-Folge. 1.865 Relationen enthielten zusammen 543.747 in diesem Regions-PBF fehlende Mitglieder (526.038 Ways, 16.437 Nodes, 1.272 Relations); das vollständige geordnete Mitgliederarray jeder Relation blieb erhalten und die Lücken sind in der Batchdiagnose erfasst.
+- Gemessene Größen: Staging-Datenbank 6.178.166.451 Byte (5,75 GiB), Flex-/Middle-Tabellen 6.161.924.096 Byte (5,74 GiB), Zieldatenbank während der Promotion 6.697.752.243 Byte (6,24 GiB) und nach Commit 6.697.776.819 Byte, zusammen zum Übernahmezeitpunkt 12.875.918.694 Byte (11,99 GiB). Maximaler Container-RSS im 5-Sekunden-Sampling während des osm2pgsql-Laufs: osm2pgsql 381.262.233 Byte (364 MiB), PostGIS 4.027.605.581 Byte (3,75 GiB). Staging wurde nach erfolgreichem Commit entfernt.
+- Breakwater blieb in `woc_geo_test` unverändert: Batch `8acbc2508d652d65397373f1b4e670dad48522b9dbefbf86d2553734e5d13efa`, 40 building, 6 landuse, 6 poi, 13 road, 2 transport, 1 water, 87 Nodes, 78 Ways, 0 Relations. Die Volumes `woc-geo_pgdata` und `woc-geo-000_pgdata` blieben bestehen; Secrets wurden nicht geändert.
+
+## Tatsächlich ausgeführte Tests
+
+- Host-GEO-003-Integration: `python -m unittest tools.geo.tests.test_osm_import -v` im GEO-003-Virtualenv — 7 Tests bestanden.
+- Compose-Testlauf `docker --context desktop-linux compose -f tools/geo/compose.yaml --profile tools run --rm test` — 25 Tests entdeckt, 19 bestanden, 6 Host-only-Integrationstests im Container übersprungen; Breakwater-/GEO-001-/GEO-002-Regressionen bestanden.
+- `cmake --build --preset native`, `cmake --build --preset wasm` und `ctest --preset native` — erfolgreich; 1 nativer Test bestanden.
+- `npm --prefix client run typecheck`, `npm --prefix client test`, `npm --prefix client run build` — erfolgreich; Vitest: 39 Tests bestanden.
+- Playwright `npm run test:e2e -- --reporter=line --output=../build/geo-003-regression-playwright` aus `client/` — 20 bestanden, 11 optionale OSM-Welt-Szenarien mangels externer Testpakete übersprungen.
