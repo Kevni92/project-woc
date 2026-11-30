@@ -43,6 +43,16 @@
 | D038 | IMPLEMENTIERT | P1-002-Daten-/Loader-Schnitt: Character- und Initial-State-Modulpaar mit überprüfter Gameplay-Identität, variabler Population und Legacy-Adapter. Der Gameplay-Hash basiert auf verifizierten Moduldeskriptoren; siehe [P1-002](../tasks/P1-002-character-routines.md). |
 | D039 | IMPLEMENTIERT | P1-002-Scheduler im C++-Core: Tagesfenster, Arbeits-/Heimreisen, Aktivitäten und Lease-Unterbrechung auf der vorhandenen Uhr und Bewegungsoperation. |
 | D040 | IMPLEMENTIERT | P1-002 Abschnitt 3: Protokoll v5 vergleicht Welt- und Gameplay-Hash, projiziert öffentliche Aktivität/Tier und private Residents-Daten pro Session und ersetzt private Daten bei Lease-Wechsel, Freigabe und Resync. Kartenpopover und Debugger zeigen Activity und kontrollierte Charakterdaten; v1–v4 bleiben Historie, v4 wird abgelehnt. Der World-Studio-Inspector bleibt offen. |
+| D041 | VORGABE | 30.11.2026: Globale Geografie über PostgreSQL/PostGIS, vorab importierte Regionen und dynamische Bereitstellung durch einen World Service. GEO-000 beginnt mit Rheinland-Pfalz. Die frühere Zurückstellung großer Welten in D010 gilt für diese Infrastruktur nicht mehr. Vorhandene World Packages und Native/WASM bleiben während der Migration funktionsfähig. |
+| D042 | ENTWURF | 30.11.2026: Regionale Snapshots mit gemeinsamem Datenstand, stabile OSM-Identität mit Feature-Layer, atomar aktivierter Lese-Release und getrennte Speicherung von Originalgeografie, Overrides und Spielstand. Erste Weitergabe als begrenzte GeoJSON-XYZ-Kacheln. Versions- und Integrationsvertrag in [Globale Spielwelt](architecture/global-world.md). |
+| D043 | IMPLEMENTIERT | 30.11.2026: GEO-000 hat einen isolierten Rheinland-Pfalz-Vollimport mit osm2pgsql Flex und eine separate deterministische Breakwater-Datenbank ausgeführt. Persistenz, GiST-Abfragen und Referenzqualität sind im [Messbericht](analysis/global-world-spike.md) dokumentiert. PostGIS-Produktionsschema, Publikation und World Service sind GEO-Folgetasks. |
+
+## Offene GEO-Fragen
+
+1. Ab welchen Objektzahlen und Aufbewahrungsfristen benötigen Releases geteilte Tabellen, Partitionierung oder vorab berechnete LODs? GEO-005/006/008 liefern Messwerte.
+2. Sind gleich datierte Nachbarextrakte an den Grenzen in der Praxis ausreichend vollständig und konsistent? GEO-008 prüft eine echte Überlappung. Diffs bleiben bis zu einem Gleichheitstest mit dem Vollimport zurückgestellt.
+3. Wie werden erlaubte Wege und lokale Simulationskoordinaten über Regions- und Projektionsgrenzen an einen fest gepinnten Release gebunden? Vor Integration in C++/WASM einen eigenen Vertrag spezifizieren.
+4. Welche Informationen werden öffentlich weitergegeben, und wie stehen ODbL-Ableitung, unabhängige Inhalte und Bereitstellungsform zueinander? Vor Veröffentlichung am konkreten Release prüfen. [Lizenzanalyse](analysis/global-world-spike.md#odbl-und-provenance)
 
 ## Offene Produktfragen
 1. Setting: fiktive US-Küstenstadt, europäische Stadt oder frei erfundene Geografie?

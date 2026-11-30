@@ -23,3 +23,21 @@ Status 30.11.2026: P0-001, P0-002, P1-001, P1-004, P1-005, P1-006, P1-007 und P1
 Reihenfolge: P1-007 → P1-008 → P1-002 → P1-003 → P2.1 → P2.2. Task-IDs sind nicht chronologisch. P2.1 ist der erste echte RPG-Loop (Auftrag, Reise, Übergabe, Einkommen), P2.2 baut einen wiederholbaren Lebens-/Arbeitsloop. P2.1/P2.2 sind Planungsabschnitte, konkrete Task-Dateien erst vor Umsetzung spezifizieren. Kein vollständiges Charakter-/Wirtschaftssystem als Vorbedingung. P1-008 ergänzt nur die Zeitbasis und Darstellung bestehender Bewegung; es führt keine NPC-Routinen ein.
 
 [Gameplay-Featurekatalog](design/gameplay.md) · [Charaktermodell](design/characters.md) · [Weltsimulation](design/simulation.md) · [World-Studio-Roadmap](design/world-studio-content.md) · [Game Content](architecture/game-content.md). Jede Mechanik erhält ein versioniertes dynamisch ladbares Format, passende Clientprojektion und bei unterstütztem Format einen kleinen Studio-Editor; kein hartcodierter Content. Editor und Game wachsen in vertikalen Schnitten.
+
+## Globale Geografie
+
+GEO-000 ist der regionale Infrastruktur-Spike für Rheinland-Pfalz. Folgeaufgaben setzen die Datenbank und den World Service schrittweise als zusätzlichen Kartenpfad um. Die bestehende P1/P2-Reihenfolge und das Offline-Spiel über World Packages gelten weiterhin. [Architektur](architecture/global-world.md) · [Messbericht](analysis/global-world-spike.md)
+
+| ID | Ziel | Abnahme | Status |
+|---|---|---|---|
+| [GEO-000](../tasks/GEO-000-infrastructure-spike.md) | Regionaler Import-Spike | Reale Geofabrik-Daten, Messwerte, getrennte Breakwater-DB und Folgeverträge | erledigt |
+| [GEO-001](../tasks/GEO-001-postgis-foundation.md) | PostGIS-Basis | Isolierte DBs, identisches Schema, Rollen und persistentes Volume | geplant |
+| [GEO-002](../tasks/GEO-002-breakwater-db-fixture.md) | Test-Fixture | Deterministisches Breakwater in PostGIS | geplant, nach GEO-001 |
+| [GEO-003](../tasks/GEO-003-osm-flex-staging.md) | Regionaler Snapshot | Flex und geprüfte Übernahme in isolierter Pipeline | geplant, nach GEO-001 |
+| [GEO-004](../tasks/GEO-004-geo-release.md) | Release | Überlappung deduplizieren, Konflikte abweisen, atomar aktivieren | geplant, nach GEO-002/003 |
+| [GEO-005](../tasks/GEO-005-tile-read-model.md) | Kachelabfrage | Begrenztes und deterministisches GeoJSON je XYZ-Kachel | geplant, nach GEO-004 |
+| [GEO-006](../tasks/GEO-006-world-service.md) | HTTP-Dienst | Versionierte Lese-Endpunkte, Breakwater-HTTP-Tests und Rheinland-Pfalz-Messung | geplant, nach GEO-005 |
+| [GEO-007](../tasks/GEO-007-world-preview.md) | Browser-Vorschau | Dynamisch nachgeladene Kacheln und sichtbare Attribution | geplant, nach GEO-006 |
+| [GEO-008](../tasks/GEO-008-region-overlap.md) | Regionserweiterung | Saarland-Überlappung, zweiter Datenstand und Rückkehr zum vorherigen Release | geplant, nach GEO-003/006 |
+
+Spielbare Gesamtwelt, Graphbau über Regionsgrenzen, inkrementelle OSM-Aktualisierungen, Override-Authoring und persistente Spielstände für die globale Karte benötigen weitere Spezifikationen. [Offene Fragen](decisions.md#offene-geo-fragen)
