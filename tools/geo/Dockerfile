@@ -13,4 +13,5 @@ COPY db ./db
 COPY import ./import
 COPY fixtures ./fixtures
 COPY release ./release
+COPY read ./read
 COPY tests ./tests

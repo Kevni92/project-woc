@@ -1,5 +1,5 @@
 # Roadmap
-Status 30.11.2026: P0-001, P0-002, P1-001, P1-004, P1-005, P1-006, P1-007, P1-008 sowie GEO-001 bis GEO-004 sind implementiert und laut Aufgabenprotokollen getestet. GEO-004 hat Breakwater in `woc_geo_test` und den verifizierten Rheinland-Pfalz-Batch in `woc_geo_dev` als getrennte aktive Releases veröffentlicht. P1-002 Abschnitt 3 (Protokoll v5 und Clientprojektionen) ist umgesetzt; der World-Studio-Inspector bleibt offen. Weitere Aufgaben sind geplant.
+Status 30.11.2026: P0-001, P0-002, P1-001, P1-004, P1-005, P1-006, P1-007, P1-008 sowie GEO-001 bis GEO-005 sind implementiert und laut Aufgabenprotokollen getestet. GEO-004 hat Breakwater in `woc_geo_test` und den verifizierten Rheinland-Pfalz-Batch in `woc_geo_dev` als getrennte aktive Releases veröffentlicht. GEO-005 liefert begrenzte deterministische GeoJSON-Kacheln; Mainz, Haßloch und Daun wurden auf fünf Zoomstufen gemessen. P1-002 Abschnitt 3 (Protokoll v5 und Clientprojektionen) ist umgesetzt; der World-Studio-Inspector bleibt offen. Weitere Aufgaben sind geplant.
 
 | ID | Ziel | Abnahmekriterium | Status |
 |---|---|---|---|
@@ -35,7 +35,7 @@ GEO-000 ist der regionale Infrastruktur-Spike für Rheinland-Pfalz. Folgeaufgabe
 | [GEO-002](../tasks/GEO-002-breakwater-db-fixture.md) | Test-Fixture | Deterministisches Breakwater in PostGIS | erledigt |
 | [GEO-003](../tasks/GEO-003-osm-flex-staging.md) | Regionaler Snapshot | Flex und geprüfte Übernahme in isolierter Pipeline | erledigt |
 | [GEO-004](../tasks/GEO-004-geo-release.md) | Release | Überlappung deduplizieren, Konflikte abweisen, atomar aktivieren | erledigt |
-| [GEO-005](../tasks/GEO-005-tile-read-model.md) | Kachelabfrage | Begrenztes und deterministisches GeoJSON je XYZ-Kachel | geplant, nach GEO-004 |
+| [GEO-005](../tasks/GEO-005-tile-read-model.md) | Kachelabfrage | Begrenztes und deterministisches GeoJSON je XYZ-Kachel | erledigt |
 | [GEO-006](../tasks/GEO-006-world-service.md) | HTTP-Dienst | Versionierte Lese-Endpunkte, Breakwater-HTTP-Tests und Rheinland-Pfalz-Messung | geplant, nach GEO-005 |
 | [GEO-007](../tasks/GEO-007-world-preview.md) | Browser-Vorschau | Dynamisch nachgeladene Kacheln und sichtbare Attribution | geplant, nach GEO-006 |
 | [GEO-008](../tasks/GEO-008-region-overlap.md) | Regionserweiterung | Saarland-Überlappung, zweiter Datenstand und Rückkehr zum vorherigen Release | geplant, nach GEO-003/006 |

@@ -104,6 +104,12 @@ docker --context desktop-linux compose -f tools/geo/compose.yaml --profile tools
 
 Die Release-ID ist SHA-256 über `geo-release-v1\n` und die sortierten Batch-IDs. Feature-IDs folgen `<source>/<type>/<key>/<layer>`. Überlappende Features mit gleichen JSONB-Tags und kanonischer Geometrie liefern eine Zeile aus der lexikalisch kleinsten Region; widersprüchliche Tags oder Geometrien stoppen den gesamten Release mit ID und beiden Regionen. Die CLI gibt Release-ID und Zeilenzahl als JSON aus. Batch- und Volume-Daten bleiben erhalten.
 
+## Read-only-Kachelabfragen (GEO-005)
+
+`read/repository.py` stellt `get_active_release(connection)` und `get_tile(connection, release_id, z, x, y, layers)` bereit. Der Aufrufer verwendet die Rolle `woc_geo_reader` und übergibt eine Verbindung ohne offene Transaktion. Jeder Aufruf öffnet eine read-only Transaktion mit `SET LOCAL statement_timeout = '3s'`; der Repository-Code führt keine Schreiboperationen aus. `get_active_release` liefert die Metadaten im v1-Shape oder `None`. `get_tile` liefert kompakte UTF-8-GeoJSON-Bytes oder `ReleaseNotFound`, `TileTooDense` bzw. `InvalidTile`.
+
+Kachelparameter und 1–8 Layer werden gegen den Read-only-Vertrag validiert. Die SQL-Abfrage sucht zuerst höchstens 5.001 bbox-/Layer-Kandidaten für den angefragten Release, bevor sie schneidet. Erst bis einschließlich 5.000 Kandidaten erfolgen exaktes Clipping, Dimensionsfilterung und GeoJSON-Serialisierung. Features werden nach stabiler ID geordnet; die Antwort enthält nur `layer` und optional `name` sowie höchstens 2 MiB unkomprimiertes JSON. Die HTTP-Endpunkte bleiben GEO-006 vorbehalten.
+
 ## Tests
 
 ```powershell
