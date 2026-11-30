@@ -12,4 +12,5 @@ RUN python -m pip install --no-cache-dir -r requirements.txt
 COPY db ./db
 COPY import ./import
 COPY fixtures ./fixtures
+COPY release ./release
 COPY tests ./tests

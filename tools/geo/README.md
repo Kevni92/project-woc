@@ -87,13 +87,30 @@ Die Projektion enthält vollständige OSM-Tags und WGS84-Geometrien in `address,
 
 Jeder Layer erhält Diagnosewerte für Flex-Ausgabe, NULL-, Leer-, ungültige und doppelte Zeilen sowie Übernahme. Dazu kommen Routingreferenzen, Datenbankgrößen und während osm2pgsql im 5-Sekunden-Takt erfasste Container-Speicherstände. Ein identischer Batch prüft die unveränderlichen Manifestmetadaten und liefert die gespeicherten Counts/Diagnosen ohne zusätzliche Zeilen. Abweichende Metadaten mit derselben Batch-ID werden zurückgewiesen.
 
+## Geo-Releases veröffentlichen (GEO-004)
+
+`release/publish.py` materialisiert nur ausdrücklich angegebene, bereits übernommene Batches. Eine Breakwater-Datenbank erhält genau einen Breakwater-Batch; OSM-Releases dürfen höchstens einen Batch je Region und nur Batches mit identischem `data_as_of` enthalten. Veröffentlichungen und Reaktivierungen verwenden `woc_geo_owner` in einer gemeinsamen Transaktion und einem Advisory-Lock. `--activate-existing` ersetzt die Batchliste.
+
+Beispiele aus der Repository-Wurzel in PowerShell; in der Testdatenbank wird Breakwater, in der Dev-Datenbank OSM veröffentlicht:
+
+```powershell
+docker --context desktop-linux compose -f tools/geo/compose.yaml --profile tools run --rm --entrypoint python cli `
+    /app/release/publish.py --dsn WOC_GEO_TEST_OWNER_DSN_FILE --batch <breakwater-batch-id>
+docker --context desktop-linux compose -f tools/geo/compose.yaml --profile tools run --rm --entrypoint python cli `
+    /app/release/publish.py --dsn WOC_GEO_DEV_DSN_FILE --batch <osm-batch-id>
+docker --context desktop-linux compose -f tools/geo/compose.yaml --profile tools run --rm --entrypoint python cli `
+    /app/release/publish.py --dsn WOC_GEO_DEV_DSN_FILE --activate-existing <release-id>
+```
+
+Die Release-ID ist SHA-256 über `geo-release-v1\n` und die sortierten Batch-IDs. Feature-IDs folgen `<source>/<type>/<key>/<layer>`. Überlappende Features mit gleichen JSONB-Tags und kanonischer Geometrie liefern eine Zeile aus der lexikalisch kleinsten Region; widersprüchliche Tags oder Geometrien stoppen den gesamten Release mit ID und beiden Regionen. Die CLI gibt Release-ID und Zeilenzahl als JSON aus. Batch- und Volume-Daten bleiben erhalten.
+
 ## Tests
 
 ```powershell
 docker --context desktop-linux compose -f tools/geo/compose.yaml --profile tools run --rm test
 ```
 
-Die Tests verwenden ausschließlich DSNs aus den Secret-Dateien. Vor jeder Testmutation prüfen sie Datenbankname, Compose-Host und erwartete Rolle. Die Tests decken die Abweisung eines fremden DSN, SRID, Primärschlüsselduplikat, Fremdschlüssel, Rollback einer fehlerhaften Migration, PostGIS-/Indexkatalog, Rollenrechte und den Marker im eigenen Test-DB-Volume ab. GEO-002 ergänzt einen sauberen Breakwater-Seed, einen idempotenten Wiederholungslauf, Hash-/Manifest-/DB-Zielablehnungen ohne Teilimport, deterministische XDR-EWKB-Prüfungen, Projektion und Navigationsreferenzen.
+Die Tests verwenden ausschließlich DSNs aus den Secret-Dateien. Vor jeder Testmutation prüfen sie Datenbankname, Compose-Host und erwartete Rolle. Die Tests decken die Abweisung eines fremden DSN, SRID, Primärschlüsselduplikat, Fremdschlüssel, Rollback einer fehlerhaften Migration, PostGIS-/Indexkatalog, Rollenrechte und den Marker im eigenen Test-DB-Volume ab. GEO-002 ergänzt einen sauberen Breakwater-Seed, einen idempotenten Wiederholungslauf, Hash-/Manifest-/DB-Zielablehnungen ohne Teilimport, deterministische XDR-EWKB-Prüfungen, Projektion und Navigationsreferenzen. GEO-004 prüft Deduplizierung, Konflikte, Eingabevalidierung, Datenstand, Rückkehr zu alten Releases, Leser-Isolation, parallele Publisher und stabile IDs.
 
 Der Marker wird in einem eigenen Test in `woc_geo_test` committet. Persistenz nach Neustart nachweisen:
 

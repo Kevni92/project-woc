@@ -133,5 +133,6 @@ Die native CLI liest je Zeile einen Testframe mit `op` (`open`, `send`, `close`,
 | [P1-006](tasks/P1-006-osm-world-importer.md) | OSM-Importer |
 | [P1-007](tasks/P1-007-world-studio.md) | Visueller Karteneditor |
 | [P1-008](tasks/P1-008-realtime-clock-motion.md) | Echtzeituhr, Debug-Zeitfaktor, flüssige Bewegung |
+| [GEO-004](tasks/GEO-004-geo-release.md) | Deterministische Geo-Releases |
 
 Starte eine KI-Sitzung mit dem Repository-Link und der Anweisung, AGENTS.md zu lesen.
