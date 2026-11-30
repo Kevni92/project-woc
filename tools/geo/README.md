@@ -50,13 +50,25 @@ docker --context desktop-linux compose -f tools/geo/compose.yaml --profile tools
 
 Der Bootstrap-Administrator legt die zwei Datenbanken an und installiert PostGIS. `woc_geo_owner` führt danach dieselbe Schema-Migration in beiden Datenbanken aus. Writer und Reader erhalten nur die in GEO-001 beschriebenen Schema- und Tabellenrechte.
 
+## Breakwater-Fixture in der Testdatenbank
+
+Der deterministische GEO-002-Seeder liest das vorhandene World Package unter `/app/packages/breakwater` im Tool-Container schreibgeschützt ein. Er prüft die in `manifest.json` referenzierten World-, Visual- und Provenance-Dateien vor der DB-Transaktion. Die DB-Verbindung kommt ausschließlich aus einer benannten `*_DSN_FILE`-Umgebungsvariable und muss auf `woc_geo_test` mit der begrenzten Rolle `woc_geo_writer` zeigen.
+
+Nach dem Compose-Start lässt sich die Fixture so laden und wiederholen:
+
+```powershell
+docker --context desktop-linux compose -f tools/geo/compose.yaml --profile tools run --rm --entrypoint python cli fixtures/seed_breakwater.py --package /app/packages/breakwater --dsn WOC_GEO_TEST_WRITER_DSN_FILE
+```
+
+Der Aufruf gibt die stabile Batch-ID und sortierte Counts aller Layer sowie der Navigationsknoten und -wege aus. Ein identischer Batch wird ohne weitere Inserts bestätigt; abweichende Zeilen unter derselben Identität brechen ab. Es gibt keine Adressgenerierung, keine Relationsdaten und keine Verbindung zu `woc_geo_dev`.
+
 ## Tests
 
 ```powershell
 docker --context desktop-linux compose -f tools/geo/compose.yaml --profile tools run --rm test
 ```
 
-Die Tests verwenden ausschließlich DSNs aus den Secret-Dateien. Vor jeder Testmutation prüfen sie Datenbankname, Compose-Host und erwartete Rolle. Die Tests decken die Abweisung eines fremden DSN, SRID, Primärschlüsselduplikat, Fremdschlüssel, Rollback einer fehlerhaften Migration, PostGIS-/Indexkatalog, Rollenrechte und den Marker im eigenen Test-DB-Volume ab.
+Die Tests verwenden ausschließlich DSNs aus den Secret-Dateien. Vor jeder Testmutation prüfen sie Datenbankname, Compose-Host und erwartete Rolle. Die Tests decken die Abweisung eines fremden DSN, SRID, Primärschlüsselduplikat, Fremdschlüssel, Rollback einer fehlerhaften Migration, PostGIS-/Indexkatalog, Rollenrechte und den Marker im eigenen Test-DB-Volume ab. GEO-002 ergänzt einen sauberen Breakwater-Seed, einen idempotenten Wiederholungslauf, Hash-/Manifest-/DB-Zielablehnungen ohne Teilimport, deterministische XDR-EWKB-Prüfungen, Projektion und Navigationsreferenzen.
 
 Der Marker wird in einem eigenen Test in `woc_geo_test` committet. Persistenz nach Neustart nachweisen:
 

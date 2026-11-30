@@ -7,6 +7,8 @@ x-python-tool: &python-tool
     dockerfile: Dockerfile
   networks:
     - private
+  volumes:
+    - ../../content/public/worlds/breakwater:/app/packages/breakwater:ro
   depends_on:
     db:
       condition: service_healthy

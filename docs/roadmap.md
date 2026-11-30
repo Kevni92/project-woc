@@ -1,5 +1,5 @@
 # Roadmap
-Status 30.11.2026: P0-001, P0-002, P1-001, P1-004, P1-005, P1-006, P1-007, P1-008 und GEO-001 sind implementiert und laut Aufgabenprotokollen getestet. P1-002 Abschnitt 3 (Protokoll v5 und Clientprojektionen) ist umgesetzt; der World-Studio-Inspector bleibt offen. Weitere Aufgaben sind geplant.
+Status 30.11.2026: P0-001, P0-002, P1-001, P1-004, P1-005, P1-006, P1-007, P1-008, GEO-001 und GEO-002 sind implementiert und laut Aufgabenprotokollen getestet. P1-002 Abschnitt 3 (Protokoll v5 und Clientprojektionen) ist umgesetzt; der World-Studio-Inspector bleibt offen. Weitere Aufgaben sind geplant.
 
 | ID | Ziel | Abnahmekriterium | Status |
 |---|---|---|---|
@@ -32,7 +32,7 @@ GEO-000 ist der regionale Infrastruktur-Spike für Rheinland-Pfalz. Folgeaufgabe
 |---|---|---|---|
 | [GEO-000](../tasks/GEO-000-infrastructure-spike.md) | Regionaler Import-Spike | Reale Geofabrik-Daten, Messwerte, getrennte Breakwater-DB und Folgeverträge | erledigt |
 | [GEO-001](../tasks/GEO-001-postgis-foundation.md) | PostGIS-Basis | Isolierte DBs, identisches Schema, Rollen und persistentes Volume | erledigt |
-| [GEO-002](../tasks/GEO-002-breakwater-db-fixture.md) | Test-Fixture | Deterministisches Breakwater in PostGIS | geplant, nach GEO-001 |
+| [GEO-002](../tasks/GEO-002-breakwater-db-fixture.md) | Test-Fixture | Deterministisches Breakwater in PostGIS | erledigt |
 | [GEO-003](../tasks/GEO-003-osm-flex-staging.md) | Regionaler Snapshot | Flex und geprüfte Übernahme in isolierter Pipeline | geplant, nach GEO-001 |
 | [GEO-004](../tasks/GEO-004-geo-release.md) | Release | Überlappung deduplizieren, Konflikte abweisen, atomar aktivieren | geplant, nach GEO-002/003 |
 | [GEO-005](../tasks/GEO-005-tile-read-model.md) | Kachelabfrage | Begrenztes und deterministisches GeoJSON je XYZ-Kachel | geplant, nach GEO-004 |
