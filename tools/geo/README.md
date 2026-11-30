@@ -176,6 +176,12 @@ Playwright verwendet lokale Antworten im vorhandenen HTTP-Vertragsformat; die im
 
 Am 30.11.2026 lief die Vorschau in Mainz, Haßloch und Daun je mit neun erfolgreichen Zoom-15-Kacheln. Gebäude, Straßen, Wege und Gewässer wurden in allen drei Ausschnitten dargestellt. Die echten Screenshots und die Layer-Summen liegen im [GEO-007-Abnahmeprotokoll](../../tasks/GEO-007-world-preview.md#tests-und-abnahme): [Mainz](preview/screenshots/mainz.png), [Haßloch](preview/screenshots/hassloch.png), [Daun](preview/screenshots/daun.png). Bei Zoom 10 wurden zusätzlich echte `TILE_TOO_DENSE`- und `WORLD_UNAVAILABLE`-Antworten beobachtet; Einzelheiten und Kachelgrenzenbefund stehen ebenfalls im Abnahmeprotokoll.
 
+## Regionsüberlappung (GEO-008)
+
+Die echten Geofabrik-PBFs für Rheinland-Pfalz und Saarland wurden für `2026-11-28T21:20:38Z` und `2026-11-29T21:21:19Z` geladen. Alle vier MD5-Prüfsummen, lokalen SHA-256-Werte, Größen und Header wurden geprüft; die beiden Regionen haben je Stichtag denselben UTC-Zeitstempel und dieselbe globale Replikationssequenz. Drei GEO-003-Manifeste ergänzen den vorhandenen RLP-29-Import. Die Dateien liegen außerhalb des Repositories auf D:. Quellen, Prüfsummen und Manifeste sind im [GEO-008-Bericht](../../docs/analysis/global-world-region-overlap.md) festgehalten.
+
+Der reale Import-/Release-Lauf in woc_geo_dev wurde vor Datenbankmutationen gestoppt: Die drei zusätzlichen Batch-Projektionen und drei weiteren Release-Materialisierungen benötigen geschätzt 27,55 GB zusätzlichen SSD-Speicher; C: hatte 25,73 GB frei. Bestehende Releases, Volumes und Secrets blieben erhalten. Der synthetische Test `test_region_replacement.py` deckt Hinzufügen, Ersetzen, Deduplizierung, stabile IDs, Konflikt-Rollback, Wegreferenzen, alte HTTP-Kacheln und Rückaktivierung ab. Echte Import-/Release-Messwerte und die Darstellung eines realen Doppel-Releases bleiben bis zu ausreichendem SSD-Speicher offen.
+
 ## Tests
 
 ```powershell
