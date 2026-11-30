@@ -6,6 +6,8 @@ Das Volume heißt `woc-geo_pgdata`. Das GEO-000-Spike-Volume `woc-geo-000_pgdata
 
 ## Lokale Secrets anlegen
 
+Das Python-Tool-Image verwendet `python:3.11.15-slim-bookworm@sha256:d29f48a31a8b408ed19272ca1e7b10ebae13b240a27e862d3d4217c528e2e0c3` (aufgelöster OCI-Index-Digest, Plattform `linux/amd64`: `sha256:77923445c077d8eb971b14b2b114a1d9cd4a87edb4c75654820ca4832ee8cb15`).
+
 Im Repository-Stamm in PowerShell ausführen. Passwörter und DSNs bleiben im ignorierten Verzeichnis `tools/geo/secrets/`; DSN-Dateien enthalten die jeweiligen Zugangsdaten.
 
 ```powershell
@@ -109,6 +111,33 @@ Die Release-ID ist SHA-256 über `geo-release-v1\n` und die sortierten Batch-IDs
 `read/repository.py` stellt `get_active_release(connection)` und `get_tile(connection, release_id, z, x, y, layers)` bereit. Der Aufrufer verwendet die Rolle `woc_geo_reader` und übergibt eine Verbindung ohne offene Transaktion. Jeder Aufruf öffnet eine read-only Transaktion mit `SET LOCAL statement_timeout = '3s'`; der Repository-Code führt keine Schreiboperationen aus. `get_active_release` liefert die Metadaten im v1-Shape oder `None`. `get_tile` liefert kompakte UTF-8-GeoJSON-Bytes oder `ReleaseNotFound`, `TileTooDense` bzw. `InvalidTile`.
 
 Kachelparameter und 1–8 Layer werden gegen den Read-only-Vertrag validiert. Die SQL-Abfrage sucht zuerst höchstens 5.001 bbox-/Layer-Kandidaten für den angefragten Release, bevor sie schneidet. Erst bis einschließlich 5.000 Kandidaten erfolgen exaktes Clipping, Dimensionsfilterung und GeoJSON-Serialisierung. Features werden nach stabiler ID geordnet; die Antwort enthält nur `layer` und optional `name` sowie höchstens 2 MiB unkomprimiertes JSON. Die HTTP-Endpunkte bleiben GEO-006 vorbehalten.
+
+## World Service (GEO-006)
+
+Der optionale Compose-Service bietet nur `GET /v1/world` und `GET /v1/world/{releaseId}/tiles/{z}/{x}/{y}?layers=building,road`. Er nutzt dasselbe GEO-005-Repository, pro HTTP-Anfrage eine neue Verbindung mit `connect_timeout=3` und ausschließlich die Rolle `woc_geo_reader`. Das Defaultprofil liest `woc_geo_dev`; Tests gegen Breakwater lesen `woc_geo_test`. PostgreSQL bleibt ohne Host-Port. Der HTTP-Port ist nur an `127.0.0.1:8780` gebunden.
+
+Nur falls `woc_geo_dev_reader_dsn` noch fehlt, kann die lokale Secret-Datei aus dem bereits vorhandenen Reader-Passwort ergänzt werden. Der Befehl bricht ab, wenn die Datei bereits existiert, und gibt das Passwort nicht aus:
+
+```powershell
+$geoSecretDir = Join-Path (Get-Location) 'tools/geo/secrets'
+$geoUtf8NoBom = [System.Text.UTF8Encoding]::new($false)
+$geoDevReaderDsnPath = Join-Path $geoSecretDir 'woc_geo_dev_reader_dsn'
+if (Test-Path -LiteralPath $geoDevReaderDsnPath) { throw 'Dev-Reader-DSN existiert bereits und wird nicht überschrieben.' }
+$geoReaderPassword = [IO.File]::ReadAllText((Join-Path $geoSecretDir 'reader_password')).Trim()
+$geoDevReaderDsn = "host=db port=5432 dbname=woc_geo_dev user=woc_geo_reader password=$geoReaderPassword sslmode=disable"
+[IO.File]::WriteAllText($geoDevReaderDsnPath, $geoDevReaderDsn, $geoUtf8NoBom)
+Remove-Variable geoSecretDir, geoUtf8NoBom, geoDevReaderDsnPath, geoReaderPassword, geoDevReaderDsn
+```
+
+Der Dienst startet unabhängig vom Spiel:
+
+```powershell
+docker --context desktop-linux compose -f tools/geo/compose.yaml --profile service config --quiet
+docker --context desktop-linux compose -f tools/geo/compose.yaml --profile service up -d --build --wait world-service
+Invoke-RestMethod http://127.0.0.1:8780/v1/world
+```
+
+Der Service-Container hängt am internen Datenbanknetz und zusätzlich an einem eigenen Compose-Bridge-Netz für die lokale Portweiterleitung. Er erhält nur Dev- und Test-Reader-DSNs. Tests und Messungen für Breakwater, Rheinland-Pfalz, HTTP-p50/p95, Antwortgrößen und layerreduzierte Abfragen stehen in [GEO-006](../../tasks/GEO-006-world-service.md).
 
 ## Tests
 

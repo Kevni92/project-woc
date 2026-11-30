@@ -17,6 +17,7 @@ x-python-tool: &python-tool
     - woc_geo_test_owner_dsn
     - woc_geo_test_writer_dsn
     - woc_geo_test_reader_dsn
+    - woc_geo_dev_reader_dsn
   environment:
     WOC_GEO_DEV_DSN_FILE: /run/secrets/woc_geo_dev_owner_dsn
     WOC_GEO_TEST_OWNER_DSN_FILE: /run/secrets/woc_geo_test_owner_dsn
@@ -63,7 +64,30 @@ services:
       WOC_GEO_TEST_WRITER_DSN_FILE: /run/secrets/woc_geo_test_writer_dsn
       WOC_GEO_TEST_READER_DSN_FILE: /run/secrets/woc_geo_test_reader_dsn
       WOC_GEO_DEV_DSN_FILE: /run/secrets/woc_geo_dev_owner_dsn
+      WOC_GEO_DEV_READER_DSN_FILE: /run/secrets/woc_geo_dev_reader_dsn
       WOC_GEO_VERIFY_MARKER: "0"
+
+  world-service:
+    image: woc-geo-tools:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    entrypoint: ["python", "-m", "service"]
+    networks:
+      - private
+      - edge
+    depends_on:
+      db:
+        condition: service_healthy
+    secrets:
+      - woc_geo_dev_reader_dsn
+      - woc_geo_test_reader_dsn
+    environment:
+      WOC_GEO_READER_DSN_FILE: /run/secrets/woc_geo_dev_reader_dsn
+    ports:
+      - "127.0.0.1:8780:8780"
+    profiles:
+      - service
 
   geo-import:
     <<: *python-tool
@@ -100,6 +124,8 @@ networks:
   private:
     name: woc-geo_private
     internal: true
+  edge:
+    name: woc-geo_edge
 
 volumes:
   pgdata:
@@ -122,3 +148,5 @@ secrets:
     file: ./secrets/woc_geo_test_writer_dsn
   woc_geo_test_reader_dsn:
     file: ./secrets/woc_geo_test_reader_dsn
+  woc_geo_dev_reader_dsn:
+    file: ./secrets/woc_geo_dev_reader_dsn
