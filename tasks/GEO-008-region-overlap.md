@@ -1,6 +1,6 @@
 # GEO-008 — Saarland als zweite Region und Snapshot-Wechsel
 
-**Status blockiert:** Die regionalen Quellen, Manifeste und acht Quell-Batches sind vorhanden. Der Publisher weist fünf reale grenzüberschreitende Route-Geometriekonflikte ab. Ein vollständiger korrigierter Reimport und zwei Doppel-Releases benötigen geschätzt mindestens 31,15 GB dauerhaft zusätzlichen Speicher; C: hat aktuell 30,48 GB frei. **Abhängigkeiten** [GEO-003](GEO-003-osm-flex-staging.md), [GEO-006](GEO-006-world-service.md). [Update-Modell](../docs/architecture/global-world.md#update-pfad-und-skalierung)
+**Status blockiert (01.12.2026):** Die regionalen Quellen, Manifeste und acht Quell-Batches sind vorhanden. Der Publisher weist fünf reale grenzüberschreitende Route-Geometriekonflikte ab. Die reale Abnahme mit konfliktfreien Doppel-Releases und grenzüberschreitender Vorschau wurde nicht erfolgreich durchgeführt. Ein vollständiger korrigierter Reimport und zwei Doppel-Releases benötigen historisch geschätzt mindestens 31,15 GB dauerhaft zusätzlichen Speicher; die aktuelle Vorprüfung zeigt 30.407.823.360 B (30,41 GB) frei auf C:, noch ohne WAL, temporäre SQL-Dateien und Reserve. **Abhängigkeiten** [GEO-003](GEO-003-osm-flex-staging.md), [GEO-006](GEO-006-world-service.md). [Update-Modell](../docs/architecture/global-world.md#update-pfad-und-skalierung)
 
 ## Ziel und Umfang
 
